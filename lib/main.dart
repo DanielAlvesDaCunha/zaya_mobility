@@ -1,0 +1,135 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:syt/chat/data/provider/ChatProvider.dart';
+import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart';
+import 'package:syt/enterScreen/Ui/EnterScreen.dart';
+import 'package:syt/enterScreen/data/service/TokenService.dart';
+import 'package:syt/login/Ui/LoginPassenger.dart';
+import 'package:syt/passengerHomeScreen/data/provider/AnimateCamera.dart';
+import 'package:syt/payment/Ui/PaymentScreen.dart';
+import 'package:syt/payment/data/provider/PaymentProvider.dart';
+import 'package:syt/requestRidePage/data/provider/funcs/RideProvider.dart';
+import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/RoutesTripPage.dart';
+import 'package:syt/tripPage/data/provider/CodeTrip.dart';
+import 'package:syt/tripPage/data/provider/Notifications.dart';
+import 'package:syt/tripPage/data/provider/EstimativeArrival.dart';
+import 'package:syt/enterScreen/data/service/LocationProvider.dart';
+import 'package:syt/requestRidePage/Ui/RideRequestPage.dart';
+import 'package:syt/uappInitliaze/AppInitialize.dart';
+
+const String taskName = "locationTracking";
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load(fileName: "assets/.env"); // Carregue aqui, antes do runApp()
+
+  // Inicializa o WorkManager se o rastreamento estiver habilitado
+  SharedPreferences prefs = await SharedPreferences.getInstance();
+
+  String? lastScreen = await _getLastScreen();
+
+  // Inicializa o MultiProvider e o MyApp
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AppInitializationProvider()),
+        ChangeNotifierProvider(create: (_) => ChatProvider()),
+        ChangeNotifierProvider(create: (_) => PaymentProvider()),
+        ChangeNotifierProvider(create: (_) => RideProviderA()),
+        ChangeNotifierProvider(create: (_) => RideProvider()),
+
+        ChangeNotifierProvider(create: (_) => RideProvider(routeApi: TomTomRouteApi(apiKey: dotenv.env['TOMTOM_API_KEY']!),)),
+        ChangeNotifierProvider(create: (_) => EstimatedArrivalProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => TripCodeProvider()),
+        ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
+        ChangeNotifierProvider<AnimateCamera>(
+          // <- tipo explícito
+          create: (_) => AnimateCamera(),
+        ),
+      ],
+      child: MyApp(lastScreen: lastScreen),
+    ),
+  );
+}
+
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+class MyApp extends StatefulWidget {
+  final String? lastScreen;
+  const MyApp({super.key, this.lastScreen});
+
+  @override
+  _MyAppState createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AppInitializationProvider>().initializeApp();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+
+    if (state == AppLifecycleState.paused) {
+      debugPrint("🔵 Aplicativo minimizado.");
+      prefs.setBool('isAppInBackground', true);
+    } else if (state == AppLifecycleState.resumed) {
+      debugPrint("🟢 Aplicativo reaberto.");
+      prefs.setBool('isAppInBackground', false);
+      // Ao retomar, tenta atualizar o token novamente.
+      await TokenService.getToken();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appInit = context.watch<AppInitializationProvider>();
+
+    if (!appInit.isInitialized) {
+      return const MaterialApp(
+        home: EnterScreen(), // só o visual do splash, sem init pesada
+      );
+    }
+
+    return MaterialApp(
+      navigatorKey: navigatorKey, // passa o GlobalKey para o MaterialApp
+      debugShowCheckedModeBanner: false,
+      title: 'SYT',
+      home: const EnterScreen(),
+      routes: {
+        '/login': (context) => const LoginPassenger(),
+        '/rideRequest': (context) => RideRequestPage(
+              selectedCar: 'default',
+              originCoordinates: const LatLng(0, 0),
+              destinationCoordinates: const LatLng(0, 0),
+            ),
+        '/paymentScreen': (context) => PaymentScreen(),
+      },
+    );
+  }
+}
+
+Future<void> _saveLastScreen(String routeName) async {
+  SharedPreferences prefs = await SharedPreferences.getInstance();
+  await prefs.setString('lastScreen', routeName);
+}
+
+Future<String?> _getLastScreen() async {
+  SharedPreferences prefs = await SharedPreferences.getInstance();
+  return prefs.getString('lastScreen');
+}
+
+
