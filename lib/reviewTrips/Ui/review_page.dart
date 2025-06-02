@@ -134,121 +134,132 @@ class _ReviewPageState extends State<ReviewPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final starSuggestions = _suggestionsByStar[_currentStar]!;
+Widget build(BuildContext context) {
+  final starSuggestions = _suggestionsByStar[_currentStar]!;
 
-    return Scaffold(
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: _isSubmitting ? null : _skipReview,
-                child: const Padding(
-                  padding:
-                      EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Avaliar mais tarde',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.blueGrey, // cor sutil
-                        ),
-                      ),
-                      SizedBox(width: 6),
-                      Icon(Icons.arrow_forward_ios_rounded,
-                          size: 18, color: Colors.blueGrey),
-                    ],
-                  ),
-                ),
-              ),
+  return Scaffold(
+    appBar: AppBar(
+      title: const Text('Avalie sua corrida'),
+      titleSpacing: 16,
+      actionsPadding: const EdgeInsets.only(right: 12),
+      actions: [
+        TextButton.icon(
+          onPressed: _isSubmitting ? null : _skipReview,
+          icon: const Text(
+            'Avaliar mais tarde',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: Colors.blueGrey,
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Escolha o que se aplica:',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: starSuggestions.map((tag) {
-                final bool selected = _selectedTags.contains(tag);
-                return ChoiceChip(
-                  label: Text(tag),
-                  selected: selected,
-                  onSelected: (bool v) {
-                    setState(() {
-                      if (v) {
-                        _selectedTags.add(tag);
-                      } else {
-                        _selectedTags.remove(tag);
-                      }
-                      _syncCommentField();
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _commentController,
-              maxLines: 4,
-              onChanged: (value) {
-                _manualComment = _extractManualPart(value);
-              },
-              decoration: const InputDecoration(
-                labelText: 'Comentário adicional (opcional)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const Spacer(),
-            GradientButtonReview(
-              disabled: _isSubmitting || _submittedOk,
-              onPressed: _submit,
-              child: _submittedOk
-                  ? const Text(
-                      'Corrida avaliada',
-                      style: TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold),
-                    )
-                  : _isSubmitting
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color:
-                                Colors.white, // spinner branco sobre gradiente
-                          ),
-                        )
-                      : const Text(
-                          'Enviar avaliação',
-                          style: TextStyle(
-                              color: Colors.white, fontWeight: FontWeight.bold),
-                        ),
-            ),
-            if (_statusMsg.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  _statusMsg,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _statusColor,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-          ],
+          ),
+          label: const Icon(Icons.arrow_forward_ios_rounded,
+              size: 16, color: Colors.blueGrey),
+          style: TextButton.styleFrom(
+            foregroundColor: Colors.blueGrey,
+            disabledForegroundColor: Colors.blueGrey.withOpacity(0.4),
+          ),
         ),
+      ],
+    ),
+
+    body: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ⭐ estrelas
+          Center(
+            child: RatingBar.builder(
+              initialRating: _rating,
+              minRating: 1,
+              allowHalfRating: true,
+              itemPadding: const EdgeInsets.symmetric(horizontal: 4),
+              itemBuilder: (_, __) => const Icon(Icons.star),
+              onRatingUpdate: (value) => setState(() {
+                _rating = value;
+                _selectedTags.clear();
+                _manualComment = '';
+                _syncCommentField();
+              }),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+          Text(
+            'Escolha o que se aplica:',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: starSuggestions.map((tag) {
+              final selected = _selectedTags.contains(tag);
+              return ChoiceChip(
+                label: Text(tag),
+                selected: selected,
+                onSelected: (v) {
+                  setState(() {
+                    if (v) {
+                      _selectedTags.add(tag);
+                    } else {
+                      _selectedTags.remove(tag);
+                    }
+                    _syncCommentField();
+                  });
+                },
+              );
+            }).toList(),
+          ),
+
+          const SizedBox(height: 24),
+          TextField(
+            controller: _commentController,
+            maxLines: 4,
+            onChanged: (v) => _manualComment = _extractManualPart(v),
+            decoration: const InputDecoration(
+              labelText: 'Comentário adicional (opcional)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+
+          const Spacer(),
+
+          GradientButtonReview(
+            disabled: _isSubmitting || _submittedOk,
+            onPressed: _submit,
+            child: _submittedOk
+                ? const Text('Corrida avaliada',
+                    style:
+                        TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
+                : _isSubmitting
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child:
+                            CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Enviar avaliação',
+                        style: TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+
+          if (_statusMsg.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _statusMsg,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _statusColor,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
 }

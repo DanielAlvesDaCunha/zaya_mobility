@@ -30,6 +30,8 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+   final unreadMessagesProvider = Provider.of<PassengerUnreadMessagesProvider>(context);
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -65,12 +67,10 @@ class _HistoryPageState extends State<HistoryPage> {
               final item = history[i];
               final travelId = item['travel_id'] as int? ?? 0;
 
-              // PEGUE a instância do provider (listen: false para não reconstruir aqui)
-              final passengerUnreadProv =
-                  context.read<PassengerUnreadMessagesProvider>();
+        
 
-              final unreadCountForThisTravel =
-                  passengerUnreadProv.getUnreadCountForTravel(travelId);
+               final int unreadCountForThisTravel =
+                  unreadMessagesProvider.getUnreadCountForTravel(travelId);
               final brand = item["vehicle_brand"] ?? '';
               final model = item["vehicle_model"] ?? '';
               final color = item["vehicle_color"] ?? '';
@@ -117,6 +117,15 @@ class _HistoryPageState extends State<HistoryPage> {
               return InkWell(
                 // 👈 ADICIONAR
                 onTap: () {
+                  if (travelId != 0) {
+                    // Apenas se tiver um travelId válido
+                    Provider.of<PassengerUnreadMessagesProvider>(context, listen: false)
+                        .clearUnreadCount(travelId);
+
+                    // Opcional: Cancelar a notificação do sistema para esta viagem
+                    // Lembre-se de ter acesso ao seu NotificationService aqui
+                    // NotificationService.cancelNotification(travelId);
+                  }
                   Navigator.push(
                     context,
                     MaterialPageRoute(

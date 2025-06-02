@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syt/historyTrips/data/service/HistoryService.dart';
 import 'package:syt/notifications/Ui/notifications.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
@@ -83,201 +84,199 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   }
 
   Future<void> _setupChatListenersForPassenger() async {
+  debugPrint(
+      "[PassengerHomeScreen_ChatListener] ETAPA 1: Iniciando _setupChatListenersForPassenger...");
+
+  // Obter email do usuário atual do SharedPreferences (CORRETO AQUI)
+  final prefs = await SharedPreferences.getInstance();
+  final String currentUserEmail = prefs.getString('user_email') ?? '';
+  debugPrint(
+      "[PassengerHomeScreen_ChatListener] Email do usuário atual: $currentUserEmail");
+
+  // 1. Reabrir conexões ativas de chat
+  await PassengerChatManager.openAllActive();
+  debugPrint(
+      "[PassengerHomeScreen_ChatListener] ETAPA 2: PassengerChatManager.openAllActive() concluído.");
+
+  // 2. Obter histórico de viagens
+  final history = await HistoryService.getTravelHistory();
+
+  if (!mounted) {
     debugPrint(
-        "[PassengerHomeScreen_ChatListener] ETAPA 1: Iniciando _setupChatListenersForPassenger...");
-
-    // 1. Garanta que as conexões de chat ativas sejam (re)abertas
-    // PassengerChatManager.openAllActive() tentará abrir chats para viagens no histórico
-    // que ainda são válidas (dentro de 24h do início da viagem).
-    await PassengerChatManager.openAllActive();
-    debugPrint(
-        "[PassengerHomeScreen_ChatListener] ETAPA 2: PassengerChatManager.openAllActive() concluído.");
-
-    // 2. Obtenha o histórico de viagens do passageiro
-    // Use o mesmo serviço que o PassengerChatManager usa para consistência.
-    final history = await HistoryService.getTravelHistory();
-
-    if (!mounted) {
-      // Verificação crucial após qualquer await
-      debugPrint(
-          "[PassengerHomeScreen_ChatListener] ETAPA 3.1: Widget não montado após obter histórico (PASSAGEIRO). Saindo.");
-      return;
-    }
-
-    if (history == null) {
-      debugPrint(
-          "[PassengerHomeScreen_ChatListener] ETAPA 3: Histórico de viagens do PASSAGEIRO é nulo. Saindo.");
-      return;
-    }
-
-    debugPrint(
-        "[PassengerHomeScreen_ChatListener] ETAPA 3.2: Histórico de viagens do PASSAGEIRO obtido com ${history.length} itens.");
-
-    if (history.isEmpty) {
-      debugPrint(
-          "[PassengerHomeScreen_ChatListener] ETAPA 3.3: Histórico de viagens do PASSAGEIRO vazio. Nada a fazer.");
-      return;
-    }
-
-    // 3. Obtenha a instância do Provider para mensagens não lidas do passageiro
-    // Certifique-se que o PassengerUnreadMessagesProvider está devidamente registrado no seu widget tree.
-    final unreadMessagesProviderInstance =
-        Provider.of<PassengerUnreadMessagesProvider>(context, listen: false);
-
-    // 4. Itere sobre o histórico e configure listeners para chats elegíveis
-    for (var tripData in history) {
-      final int? travelId = tripData['travel_id'] as int?;
-      // No histórico do passageiro, você provavelmente terá o nome do motorista
-      final String chatName = tripData['driver_name'] as String? ??
-          'Chat da Viagem #${travelId ?? "Desconhecido"}';
-      final String? startDateString = tripData['start_date'] as String?;
-
-      if (travelId == null) {
-        debugPrint(
-            "[PassengerHomeScreen_ChatListener] Viagem com ID nulo no histórico do passageiro. Pulando.");
-        continue;
-      }
-
-      if (startDateString == null) {
-        debugPrint(
-            "[PassengerHomeScreen_ChatListener] Viagem #$travelId (PASSAGEIRO) sem 'start_date'. Pulando listener.");
-        continue;
-      }
-
-      final DateTime? tripStartTime = DateTime.tryParse(startDateString);
-      if (tripStartTime == null) {
-        debugPrint(
-            "[PassengerHomeScreen_ChatListener] Falha ao parsear 'start_date' ($startDateString) para viagem #$travelId (PASSAGEIRO). Pulando listener.");
-        continue;
-      }
-
-      // Verifica se o chat para esta viagem deve estar ativo (expira em 24h)
-      // O PassengerChatManager.openAllActive já fez essa lógica, mas é bom
-      // filtrar aqui também para não tentar ouvir um stream que não foi aberto.
-      final DateTime chatShouldExpireTime =
-          tripStartTime.add(const Duration(hours: 24));
-      if (DateTime.now().isAfter(chatShouldExpireTime)) {
-        debugPrint(
-            "[PassengerHomeScreen_ChatListener] Chat para viagem #$travelId (PASSAGEIRO) (iniciada $tripStartTime) já expirou. Não configurando listener.");
-        continue;
-      }
-
-      debugPrint(
-          "[PassengerHomeScreen_ChatListener] ETAPA 4: Configurando listener para travelId: $travelId ($chatName) (PASSAGEIRO)");
-
-      try {
-        // PassengerChatManager.streamFor(travelId) retornará o stream se a conexão foi aberta
-        // por openAllActive. Se não foi (ex: expirada, erro de token), lançará um StateError.
-        var subscription = PassengerChatManager.streamFor(travelId).listen(
-          (chatMessageString) {
-            debugPrint(
-                "[PassengerHomeScreen_ChatListener] ✅ MENSAGEM (PASSAGEIRO) para #$travelId: '$chatMessageString'");
-
-            if (!mounted) {
-              debugPrint(
-                  "[PassengerHomeScreen_ChatListener] Widget não montado ao receber msg para #$travelId (PASSAGEIRO). Ignorando.");
-              return;
-            }
-
-            // 1. Incrementar contagem de não lidas (usando o provider do passageiro)
-            unreadMessagesProviderInstance.incrementUnreadCount(travelId);
-            debugPrint(
-                "[PassengerHomeScreen_ChatListener] -> Chamou incrementUnreadCount para #$travelId (PASSAGEIRO). Nova contagem: ${unreadMessagesProviderInstance.getUnreadCountForTravel(travelId)}");
-
-            // 2. Lógica para decidir se mostra a notificação PUSH
-            bool showPushNotification = true;
-
-            // Acessa os estados de foco do PassengerUnreadMessagesProvider
-            final int? currentFocusedTripId =
-                unreadMessagesProviderInstance.focusedTripPageId;
-            final int? currentOpenedChatId =
-                unreadMessagesProviderInstance.openedChatSheetId;
-
-            if (currentOpenedChatId == travelId) {
-              showPushNotification = false;
-              debugPrint(
-                  "[PassengerHomeScreen_NotificationLogic] Chat para #$travelId (PASSAGEIRO) está ABERTO. Notificação SUPRIMIDA.");
-            } else if (currentFocusedTripId != null) {
-              // Se o usuário está na tela de detalhes de ALGUMA viagem
-              if (currentFocusedTripId != travelId) {
-                // E é uma viagem DIFERENTE da mensagem que chegou
-                showPushNotification = false;
-                debugPrint(
-                    "[PassengerHomeScreen_NotificationLogic] Em tela de detalhes da viagem #$currentFocusedTripId (PASSAGEIRO). Notificação para chat de background #$travelId SUPRIMIDA.");
-              } else {
-                // Usuário está na tela de detalhes DESTA viagem, mas o Chat NÃO está aberto.
-                debugPrint(
-                    "[PassengerHomeScreen_NotificationLogic] Em tela de detalhes da viagem #$travelId (PASSAGEIRO), ChatBottomSheet fechado. Notificação PERMITIDA.");
-              }
-            } else {
-              // Usuário não está em nenhuma TripPage (tela de detalhes da viagem) em foco,
-              // nem com o chat específico aberto.
-              debugPrint(
-                  "[PassengerHomeScreen_NotificationLogic] Na PassengerHomeScreen (ou similar, nenhuma tela de viagem/chat em foco). Notificação para #$travelId (PASSAGEIRO) PERMITIDA.");
-            }
-
-            if (showPushNotification) {
-              final String msgContent = chatMessageString.trim();
-              String notificationTitle =
-                  "$chatName (Viagem #$travelId)"; // Ex: "Motorista João (Viagem #123)"
-              String notificationBody = msgContent;
-
-              // Chame seu NotificationService.
-              // Adapte os channelId, channelName, etc., para o contexto do passageiro.
-              NotificationService.showNotification(
-                id: travelId, // Usar travelId como ID da notificação ajuda a agrupá-las ou substituí-las
-                title: notificationTitle,
-                body: notificationBody,
-                payload:
-                    '{"type": "chat_passenger", "travel_id": $travelId}', // Payload para deep linking
-                channelId:
-                    'passenger_chat_messages', // Um ID de canal para notificações de chat do passageiro
-                channelName: 'Mensagens de Viagem (Passageiro)',
-                channelDescription:
-                    'Notificações de mensagens de motoristas durante viagens.',
-                // soundFileName: 'passenger_message_tone.mp3', // Opcional: som customizado
-                threadIdentifier:
-                    "chat_passenger_$travelId", // Para agrupar no iOS
-              );
-              debugPrint(
-                  "[PassengerHomeScreen_ChatListener] Notificação PUSH (PASSAGEIRO) disparada para #$travelId.");
-            }
-          },
-          onError: (error) {
-            debugPrint(
-                "[PassengerHomeScreen_ChatListener] ❌ Erro no stream para #$travelId (PASSAGEIRO): $error");
-            // O PassengerChatManager já lida com o fechamento da conexão em caso de erro no WebSocket.
-          },
-          onDone: () {
-            debugPrint(
-                "[PassengerHomeScreen_ChatListener] 🏁 Stream para #$travelId (PASSAGEIRO) concluído.");
-            // O PassengerChatManager também lida com a limpeza quando o stream é fechado.
-          },
-        );
-
-        // Adiciona a subscrição à lista para gerenciamento no dispose
-        if (mounted) {
-          _chatSubscriptions.add(subscription);
-        } else {
-          // Se o widget foi desmontado enquanto o loop assíncrono rodava (improvável aqui, mas seguro)
-          subscription.cancel();
-          debugPrint(
-              "[PassengerHomeScreen_ChatListener] Widget não montado após criar subscription para #$travelId (PASSAGEIRO). Subscription cancelada.");
-        }
-
-        debugPrint(
-            "[PassengerHomeScreen_ChatListener] ETAPA 5: Listener para travelId: $travelId (PASSAGEIRO) configurado com SUCESSO.");
-      } catch (e) {
-        // Isso ocorre se PassengerChatManager.streamFor(travelId) lança um StateError.
-        // Significa que o chat não foi aberto/considerado elegível por openAllActive (ex: expirado, sem token).
-        debugPrint(
-            "[PassengerHomeScreen_ChatListener] 💥 EXCEÇÃO ao tentar obter streamFor ou configurar listener para travelId: $travelId (PASSAGEIRO). Chat pode não estar ativo. Erro: $e");
-      }
-    }
-    debugPrint(
-        "[PassengerHomeScreen_ChatListener] ETAPA 6: _setupChatListenersForPassenger totalmente concluído.");
+        "[PassengerHomeScreen_ChatListener] Widget não montado após obter histórico. Saindo.");
+    return;
   }
 
+  if (history == null) {
+    debugPrint(
+        "[PassengerHomeScreen_ChatListener] Histórico é nulo. Saindo.");
+    return;
+  }
+
+  if (history.isEmpty) {
+    debugPrint(
+        "[PassengerHomeScreen_ChatListener] Histórico vazio. Nada a fazer.");
+    return;
+  }
+
+  final unreadMessagesProviderInstance =
+      Provider.of<PassengerUnreadMessagesProvider>(context, listen: false);
+
+  for (var tripData in history) {
+    final int? travelId = tripData['travel_id'] as int?;
+    final String chatName = tripData['driver_name'] as String? ??
+        'Chat da Viagem #${travelId ?? "Desconhecido"}';
+    final String? startDateString = tripData['start_date'] as String?;
+
+    if (travelId == null || startDateString == null) {
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] Dados incompletos para viagem. Pulando.");
+      continue;
+    }
+
+    final DateTime? tripStartTime = DateTime.tryParse(startDateString);
+    if (tripStartTime == null) {
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] Data inválida para viagem #$travelId. Pulando.");
+      continue;
+    }
+
+    final DateTime chatShouldExpireTime =
+        tripStartTime.add(const Duration(hours: 24));
+    if (DateTime.now().isAfter(chatShouldExpireTime)) {
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] Chat para viagem #$travelId expirou. Pulando.");
+      continue;
+    }
+
+    debugPrint(
+        "[PassengerHomeScreen_ChatListener] Configurando listener para viagem #$travelId.");
+
+    try {
+      var subscription = PassengerChatManager.streamFor(travelId).listen(
+        (chatMessageString) { // Callback SÍNCRONO
+          debugPrint(
+              "[PassengerHomeScreen_ChatListener] Mensagem recebida para #$travelId: $chatMessageString");
+
+          if (!mounted) {
+            debugPrint(
+                "[PassengerHomeScreen_ChatListener] Widget desmontado ao receber mensagem para #$travelId. Ignorando.");
+            return;
+          }
+
+          Map<String, dynamic>? messageData;
+          if (chatMessageString.trim().startsWith('{')) {
+            try {
+              messageData = jsonDecode(chatMessageString);
+            } catch (e) {
+              debugPrint(
+                  "[PassengerHomeScreen_ChatListener] Falha ao decodificar JSON para mensagem #$travelId: $e. Conteúdo: $chatMessageString");
+              // messageData permanecerá null
+            }
+          }
+
+          String senderEmail = '';
+          String messageText = chatMessageString; // Valor padrão é a string completa recebida
+
+          if (messageData != null) {
+            senderEmail =
+                (messageData['user'] ?? '').toString().toLowerCase().trim();
+            messageText = messageData['message'] ?? chatMessageString; // Extrai o texto específico da mensagem
+          }
+          // Se messageData for null (não era JSON ou falhou o parse):
+          // - senderEmail continuará ''
+          // - messageText continuará sendo a chatMessageString original (que pode ser apenas texto)
+
+          // Utiliza a variável 'currentUserEmail' obtida no escopo externo.
+          final currentUserEmailNormalized =
+              currentUserEmail.toLowerCase().trim();
+
+          // Se for mensagem do próprio usuário, ignora notificações e contagem de não lidas.
+          if (currentUserEmailNormalized.isNotEmpty &&
+              senderEmail == currentUserEmailNormalized) {
+            debugPrint(
+                "[PassengerHomeScreen_ChatListener] Mensagem do próprio usuário ($senderEmail) para #$travelId ignorada. Não notificando.");
+            return; // Não processa mais esta mensagem para notificações/contagem.
+          }
+
+          // Incrementa contagem de mensagens não lidas (APENAS para mensagens de OUTROS)
+          unreadMessagesProviderInstance.incrementUnreadCount(travelId);
+
+          // Lógica para decidir se mostra a notificação PUSH
+          bool showPushNotification = true;
+          final int? currentFocusedTripId =
+              unreadMessagesProviderInstance.focusedTripPageId;
+          final int? currentOpenedChatId =
+              unreadMessagesProviderInstance.openedChatSheetId;
+
+          if (currentOpenedChatId == travelId) {
+            showPushNotification = false;
+            debugPrint(
+                "[PassengerHomeScreen_NotificationLogic] Chat aberto para #$travelId. Notificação suprimida.");
+          } else if (currentFocusedTripId != null) {
+            if (currentFocusedTripId != travelId) {
+              showPushNotification = false;
+              debugPrint(
+                  "[PassengerHomeScreen_NotificationLogic] Tela de outra viagem (#$currentFocusedTripId) em foco. Notificação suprimida para #$travelId.");
+            } else {
+              // Tela da viagem correta está aberta, mas o chat específico pode estar fechado.
+              debugPrint(
+                  "[PassengerHomeScreen_NotificationLogic] Tela da viagem #$travelId aberta, chat fechado. Notificação permitida.");
+            }
+          } else {
+            debugPrint(
+                "[PassengerHomeScreen_NotificationLogic] Nenhuma tela de viagem/chat em foco. Notificação permitida para #$travelId.");
+          }
+
+          if (showPushNotification) {
+            // Usa 'messageText' que foi processado (seja do JSON ou a string original)
+            String notificationTitle = "$chatName (Viagem #$travelId)";
+            // String notificationBody = messageText; // 'messageText' já contém o valor correto.
+                                                // A linha anterior 'messageData?['message']?.toString() ?? '' ' é redundante se messageText já é o fallback.
+                                                // Para ser explícito como no seu código original:
+            String notificationBody = messageData?['message']?.toString() ?? messageText; // Se messageData for null ou não tiver 'message', usa messageText (que é chatMessageString nesse caso)
+
+
+            NotificationService.showNotification(
+              id: travelId, // Considere se este ID precisa ser mais único para evitar sobreposição de notificações se não for desejado.
+              title: notificationTitle,
+              body: notificationBody,
+              payload: '{"type": "chat_passenger", "travel_id": $travelId}',
+              channelId: 'passenger_chat_messages',
+              channelName: 'Mensagens de Viagem (Passageiro)',
+              channelDescription:
+                  'Notificações de mensagens de motoristas durante viagens.',
+              threadIdentifier: "chat_passenger_$travelId",
+            );
+            debugPrint(
+                "[PassengerHomeScreen_ChatListener] Notificação PUSH disparada para #$travelId.");
+          }
+        },
+        onError: (error) {
+          debugPrint(
+              "[PassengerHomeScreen_ChatListener] Erro no stream para #$travelId: $error");
+        },
+        onDone: () {
+          debugPrint(
+              "[PassengerHomeScreen_ChatListener] Stream para #$travelId concluído.");
+        },
+      );
+
+      if (mounted) {
+        _chatSubscriptions.add(subscription);
+      } else {
+        subscription.cancel();
+        debugPrint(
+            "[PassengerHomeScreen_ChatListener] Widget desmontado após criar subscription para #$travelId. Subscription cancelada.");
+      }
+    } catch (e) {
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] Exceção ao configurar listener para #$travelId: $e");
+    }
+  }
+
+  debugPrint("[PassengerHomeScreen_ChatListener] Setup completo.");
+}
   final List<StreamSubscription> _chatSubscriptions = [];
 
   void _initPendingReviewCheck() {
@@ -601,8 +600,8 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   Widget build(BuildContext context) {
     final bool isCarSelected = _selectedCar.isNotEmpty;
     bool _isRequesting = false; // nova flag de controle
-    final unreadCount  = context.watch<PassengerUnreadMessagesProvider>()
-                              .totalUnreadMessages;
+    final unreadCount =
+        context.watch<PassengerUnreadMessagesProvider>().totalUnreadMessages;
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
     final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
@@ -672,9 +671,9 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
                 ),
               ),
               HamburgerWithBadge(
-          unreadCount: unreadCount,
-          onTap: () => _scaffoldKey.currentState?.openDrawer(),
-        ),
+                unreadCount: unreadCount,
+                onTap: () => _scaffoldKey.currentState?.openDrawer(),
+              ),
               // 3) Conteúdo do rodapé (CarOptionsList + AddressInput + DestinationsList)
               Positioned(
                 bottom: 0,
