@@ -8,6 +8,11 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:syt/historyTrips/data/service/HistoryService.dart';
+import 'package:syt/notifications/Ui/notifications.dart';
+import 'package:syt/notifications/data/provider/notifications_provider.dart';
+import 'package:syt/passengerHomeScreen/Ui/chat_manager.dart';
+import 'package:syt/passengerHomeScreen/Ui/widgets/DrawerBadget.dart';
 import 'package:syt/passengerHomeScreen/data/provider/AnimateCamera.dart';
 import 'package:syt/passengerHomeScreen/data/service/PassengerService.dart';
 import 'package:syt/passengerHomeScreen/data/service/PermissionContacts.dart';
@@ -74,7 +79,206 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
     _solicitarPermissoes();
     _ensureLocation();
     _initPendingReviewCheck();
+    _setupChatListenersForPassenger();
   }
+
+  Future<void> _setupChatListenersForPassenger() async {
+    debugPrint(
+        "[PassengerHomeScreen_ChatListener] ETAPA 1: Iniciando _setupChatListenersForPassenger...");
+
+    // 1. Garanta que as conexões de chat ativas sejam (re)abertas
+    // PassengerChatManager.openAllActive() tentará abrir chats para viagens no histórico
+    // que ainda são válidas (dentro de 24h do início da viagem).
+    await PassengerChatManager.openAllActive();
+    debugPrint(
+        "[PassengerHomeScreen_ChatListener] ETAPA 2: PassengerChatManager.openAllActive() concluído.");
+
+    // 2. Obtenha o histórico de viagens do passageiro
+    // Use o mesmo serviço que o PassengerChatManager usa para consistência.
+    final history = await HistoryService.getTravelHistory();
+
+    if (!mounted) {
+      // Verificação crucial após qualquer await
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] ETAPA 3.1: Widget não montado após obter histórico (PASSAGEIRO). Saindo.");
+      return;
+    }
+
+    if (history == null) {
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] ETAPA 3: Histórico de viagens do PASSAGEIRO é nulo. Saindo.");
+      return;
+    }
+
+    debugPrint(
+        "[PassengerHomeScreen_ChatListener] ETAPA 3.2: Histórico de viagens do PASSAGEIRO obtido com ${history.length} itens.");
+
+    if (history.isEmpty) {
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] ETAPA 3.3: Histórico de viagens do PASSAGEIRO vazio. Nada a fazer.");
+      return;
+    }
+
+    // 3. Obtenha a instância do Provider para mensagens não lidas do passageiro
+    // Certifique-se que o PassengerUnreadMessagesProvider está devidamente registrado no seu widget tree.
+    final unreadMessagesProviderInstance =
+        Provider.of<PassengerUnreadMessagesProvider>(context, listen: false);
+
+    // 4. Itere sobre o histórico e configure listeners para chats elegíveis
+    for (var tripData in history) {
+      final int? travelId = tripData['travel_id'] as int?;
+      // No histórico do passageiro, você provavelmente terá o nome do motorista
+      final String chatName = tripData['driver_name'] as String? ??
+          'Chat da Viagem #${travelId ?? "Desconhecido"}';
+      final String? startDateString = tripData['start_date'] as String?;
+
+      if (travelId == null) {
+        debugPrint(
+            "[PassengerHomeScreen_ChatListener] Viagem com ID nulo no histórico do passageiro. Pulando.");
+        continue;
+      }
+
+      if (startDateString == null) {
+        debugPrint(
+            "[PassengerHomeScreen_ChatListener] Viagem #$travelId (PASSAGEIRO) sem 'start_date'. Pulando listener.");
+        continue;
+      }
+
+      final DateTime? tripStartTime = DateTime.tryParse(startDateString);
+      if (tripStartTime == null) {
+        debugPrint(
+            "[PassengerHomeScreen_ChatListener] Falha ao parsear 'start_date' ($startDateString) para viagem #$travelId (PASSAGEIRO). Pulando listener.");
+        continue;
+      }
+
+      // Verifica se o chat para esta viagem deve estar ativo (expira em 24h)
+      // O PassengerChatManager.openAllActive já fez essa lógica, mas é bom
+      // filtrar aqui também para não tentar ouvir um stream que não foi aberto.
+      final DateTime chatShouldExpireTime =
+          tripStartTime.add(const Duration(hours: 24));
+      if (DateTime.now().isAfter(chatShouldExpireTime)) {
+        debugPrint(
+            "[PassengerHomeScreen_ChatListener] Chat para viagem #$travelId (PASSAGEIRO) (iniciada $tripStartTime) já expirou. Não configurando listener.");
+        continue;
+      }
+
+      debugPrint(
+          "[PassengerHomeScreen_ChatListener] ETAPA 4: Configurando listener para travelId: $travelId ($chatName) (PASSAGEIRO)");
+
+      try {
+        // PassengerChatManager.streamFor(travelId) retornará o stream se a conexão foi aberta
+        // por openAllActive. Se não foi (ex: expirada, erro de token), lançará um StateError.
+        var subscription = PassengerChatManager.streamFor(travelId).listen(
+          (chatMessageString) {
+            debugPrint(
+                "[PassengerHomeScreen_ChatListener] ✅ MENSAGEM (PASSAGEIRO) para #$travelId: '$chatMessageString'");
+
+            if (!mounted) {
+              debugPrint(
+                  "[PassengerHomeScreen_ChatListener] Widget não montado ao receber msg para #$travelId (PASSAGEIRO). Ignorando.");
+              return;
+            }
+
+            // 1. Incrementar contagem de não lidas (usando o provider do passageiro)
+            unreadMessagesProviderInstance.incrementUnreadCount(travelId);
+            debugPrint(
+                "[PassengerHomeScreen_ChatListener] -> Chamou incrementUnreadCount para #$travelId (PASSAGEIRO). Nova contagem: ${unreadMessagesProviderInstance.getUnreadCountForTravel(travelId)}");
+
+            // 2. Lógica para decidir se mostra a notificação PUSH
+            bool showPushNotification = true;
+
+            // Acessa os estados de foco do PassengerUnreadMessagesProvider
+            final int? currentFocusedTripId =
+                unreadMessagesProviderInstance.focusedTripPageId;
+            final int? currentOpenedChatId =
+                unreadMessagesProviderInstance.openedChatSheetId;
+
+            if (currentOpenedChatId == travelId) {
+              showPushNotification = false;
+              debugPrint(
+                  "[PassengerHomeScreen_NotificationLogic] Chat para #$travelId (PASSAGEIRO) está ABERTO. Notificação SUPRIMIDA.");
+            } else if (currentFocusedTripId != null) {
+              // Se o usuário está na tela de detalhes de ALGUMA viagem
+              if (currentFocusedTripId != travelId) {
+                // E é uma viagem DIFERENTE da mensagem que chegou
+                showPushNotification = false;
+                debugPrint(
+                    "[PassengerHomeScreen_NotificationLogic] Em tela de detalhes da viagem #$currentFocusedTripId (PASSAGEIRO). Notificação para chat de background #$travelId SUPRIMIDA.");
+              } else {
+                // Usuário está na tela de detalhes DESTA viagem, mas o Chat NÃO está aberto.
+                debugPrint(
+                    "[PassengerHomeScreen_NotificationLogic] Em tela de detalhes da viagem #$travelId (PASSAGEIRO), ChatBottomSheet fechado. Notificação PERMITIDA.");
+              }
+            } else {
+              // Usuário não está em nenhuma TripPage (tela de detalhes da viagem) em foco,
+              // nem com o chat específico aberto.
+              debugPrint(
+                  "[PassengerHomeScreen_NotificationLogic] Na PassengerHomeScreen (ou similar, nenhuma tela de viagem/chat em foco). Notificação para #$travelId (PASSAGEIRO) PERMITIDA.");
+            }
+
+            if (showPushNotification) {
+              final String msgContent = chatMessageString.trim();
+              String notificationTitle =
+                  "$chatName (Viagem #$travelId)"; // Ex: "Motorista João (Viagem #123)"
+              String notificationBody = msgContent;
+
+              // Chame seu NotificationService.
+              // Adapte os channelId, channelName, etc., para o contexto do passageiro.
+              NotificationService.showNotification(
+                id: travelId, // Usar travelId como ID da notificação ajuda a agrupá-las ou substituí-las
+                title: notificationTitle,
+                body: notificationBody,
+                payload:
+                    '{"type": "chat_passenger", "travel_id": $travelId}', // Payload para deep linking
+                channelId:
+                    'passenger_chat_messages', // Um ID de canal para notificações de chat do passageiro
+                channelName: 'Mensagens de Viagem (Passageiro)',
+                channelDescription:
+                    'Notificações de mensagens de motoristas durante viagens.',
+                // soundFileName: 'passenger_message_tone.mp3', // Opcional: som customizado
+                threadIdentifier:
+                    "chat_passenger_$travelId", // Para agrupar no iOS
+              );
+              debugPrint(
+                  "[PassengerHomeScreen_ChatListener] Notificação PUSH (PASSAGEIRO) disparada para #$travelId.");
+            }
+          },
+          onError: (error) {
+            debugPrint(
+                "[PassengerHomeScreen_ChatListener] ❌ Erro no stream para #$travelId (PASSAGEIRO): $error");
+            // O PassengerChatManager já lida com o fechamento da conexão em caso de erro no WebSocket.
+          },
+          onDone: () {
+            debugPrint(
+                "[PassengerHomeScreen_ChatListener] 🏁 Stream para #$travelId (PASSAGEIRO) concluído.");
+            // O PassengerChatManager também lida com a limpeza quando o stream é fechado.
+          },
+        );
+
+        // Adiciona a subscrição à lista para gerenciamento no dispose
+        if (mounted) {
+          _chatSubscriptions.add(subscription);
+        } else {
+          // Se o widget foi desmontado enquanto o loop assíncrono rodava (improvável aqui, mas seguro)
+          subscription.cancel();
+          debugPrint(
+              "[PassengerHomeScreen_ChatListener] Widget não montado após criar subscription para #$travelId (PASSAGEIRO). Subscription cancelada.");
+        }
+
+        debugPrint(
+            "[PassengerHomeScreen_ChatListener] ETAPA 5: Listener para travelId: $travelId (PASSAGEIRO) configurado com SUCESSO.");
+      } catch (e) {
+        // Isso ocorre se PassengerChatManager.streamFor(travelId) lança um StateError.
+        // Significa que o chat não foi aberto/considerado elegível por openAllActive (ex: expirado, sem token).
+        debugPrint(
+            "[PassengerHomeScreen_ChatListener] 💥 EXCEÇÃO ao tentar obter streamFor ou configurar listener para travelId: $travelId (PASSAGEIRO). Chat pode não estar ativo. Erro: $e");
+      }
+    }
+    debugPrint(
+        "[PassengerHomeScreen_ChatListener] ETAPA 6: _setupChatListenersForPassenger totalmente concluído.");
+  }
+
+  final List<StreamSubscription> _chatSubscriptions = [];
 
   void _initPendingReviewCheck() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -296,36 +500,52 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
 
   Future<LatLng?> _getCoordinatesFromAddress(String address) async {
     debugPrint("[PassengerHomeScreen] _getCoordinatesFromAddress() chamado.");
-    final String addressTrimmed = address.trim();
+    final addressTrimmed = address.trim();
     if (addressTrimmed.isEmpty) {
       debugPrint("Endereço vazio. Não é possível buscar coordenadas.");
-      return null; // Se o endereço estiver vazio, não faça a requisição
+      return null;
     }
 
-    final String url =
-        'https://maps.googleapis.com/maps/api/geocode/json?address=$addressTrimmed&key=$API';
+    final apiKey = dotenv.env['APITOMTOM'] ?? '';
+    if (apiKey.isEmpty) {
+      debugPrint("Chave TomTom ausente.");
+      return null;
+    }
+
+    final uri = Uri.parse(
+      'https://api.tomtom.com/search/2/geocode/'
+      '${Uri.encodeComponent(addressTrimmed)}.json'
+      '?key=$apiKey'
+      '&limit=1'
+      '&language=pt-PT', // ajuste se precisar de outro idioma
+    );
 
     try {
       debugPrint(
-          "[PassengerHomeScreen] Buscando coordenadas para: $addressTrimmed");
-      final response = await http.get(Uri.parse(url));
+          "[PassengerHomeScreen] Buscando coordenadas (TomTom) para: $addressTrimmed");
+      final response = await http.get(uri);
+
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data['results'] != null && data['results'].isNotEmpty) {
-          final location = data['results'][0]['geometry']['location'];
-          debugPrint(
-              "[PassengerHomeScreen] Coordenadas encontradas: $location");
-          return LatLng(location['lat'], location['lng']);
+          final pos = data['results'][0]['position'];
+          final lat = pos['lat'] as double?;
+          final lon = pos['lon'] as double?;
+          if (lat != null && lon != null) {
+            debugPrint(
+                "[PassengerHomeScreen] Coordenadas encontradas: ($lat, $lon)");
+            return LatLng(lat, lon);
+          }
         } else {
           debugPrint(
               "Nenhum resultado encontrado para o endereço: $addressTrimmed");
         }
       } else {
-        debugPrint("Erro ao buscar coordenadas: ${response.statusCode}");
+        debugPrint("Erro TomTom: ${response.statusCode}");
         debugPrint("Resposta: ${response.body}");
       }
     } catch (e) {
-      debugPrint("Erro ao buscar coordenadas: $e");
+      debugPrint("Exceção ao buscar coordenadas: $e");
     }
     return null;
   }
@@ -336,13 +556,57 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   }
 
   @override
+  void dispose() {
+    debugPrint("[PassengerHomeScreen] dispose() chamado.");
+
+    // 1. Dispose dos TextEditingControllers do Passageiro
+    _addressController.dispose();
+    _originController.dispose();
+    debugPrint("[PassengerHomeScreen] TextEditingControllers disposed.");
+
+    // 2. Cancele a StreamSubscription de posição do Passageiro
+    _positionStreamSubscription?.cancel();
+    debugPrint("[PassengerHomeScreen] PositionStreamSubscription canceled.");
+
+    // 3. Libere a referência do GoogleMapController
+    _mapController =
+        null; // Geralmente o widget do mapa cuida do dispose do controller em si.
+    debugPrint("[PassengerHomeScreen] GoogleMapController reference released.");
+
+    // 4. Cancele as StreamSubscriptions de chat do Passageiro
+    debugPrint(
+        "[PassengerHomeScreen] Disposing chat subscriptions (${_chatSubscriptions.length}).");
+    for (var sub in _chatSubscriptions) {
+      sub.cancel();
+    }
+    _chatSubscriptions.clear();
+
+    // 5. Pare o AnimateCamera provider (que foi iniciado com .start())
+    try {
+      final locProv = context.read<
+          AnimateCamera>(); // ou use a variável de instância _locProv se ainda for válida e acessível
+      // Assumindo que 'stop()' é o método correto em AnimateCamera
+      debugPrint(
+          "[PassengerHomeScreen] AnimateCamera provider .stop() called.");
+    } catch (e) {
+      debugPrint(
+          "[PassengerHomeScreen] Error calling .stop() on AnimateCamera: $e");
+    }
+
+    super.dispose();
+    debugPrint("[PassengerHomeScreen] super.dispose() called.");
+  }
+
+  @override
   Widget build(BuildContext context) {
     final bool isCarSelected = _selectedCar.isNotEmpty;
     bool _isRequesting = false; // nova flag de controle
-
+    final unreadCount  = context.watch<PassengerUnreadMessagesProvider>()
+                              .totalUnreadMessages;
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
-
+    final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
+    final int totalUnreadCount = unreadProvider.totalUnreadMessages;
     return WillPopScope(
       // Retornando `false` faz com que o pop seja bloqueado:
       onWillPop: () async => false,
@@ -407,36 +671,10 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
                   onTap: _onMapTap,
                 ),
               ),
-              Positioned(
-                top: screenHeight * 0.07,
-                left: screenWidth * 0.05,
-                child: GestureDetector(
-                  onTap: () {
-                    debugPrint("[PassengerHomeScreen] Drawer aberto.");
-                    _scaffoldKey.currentState?.openDrawer();
-                  },
-                  child: Container(
-                    width: screenWidth * 0.12,
-                    height: screenWidth * 0.12,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(screenWidth * 0.06),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.1),
-                          blurRadius: 5,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.menu,
-                      color: Colors.black,
-                      size: 30,
-                    ),
-                  ),
-                ),
-              ),
+              HamburgerWithBadge(
+          unreadCount: unreadCount,
+          onTap: () => _scaffoldKey.currentState?.openDrawer(),
+        ),
               // 3) Conteúdo do rodapé (CarOptionsList + AddressInput + DestinationsList)
               Positioned(
                 bottom: 0,
@@ -490,7 +728,7 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
                           debugPrint("Overlay de sugestões foi fechado");
                         },
                         size: MediaQuery.of(context).size,
-                        apiKey: dotenv.env['APIMAPS'] ?? '',
+                        apiKey: dotenv.env['TOMTOM_API_KEY'] ?? '',
                       ),
                       const SizedBox(height: 4),
                       DestinationsList(

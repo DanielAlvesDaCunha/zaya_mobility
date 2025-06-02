@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:syt/historyTrips/Ui/widgets/TravelCard.dart';
 import 'package:syt/historyTrips/data/service/HistoryService.dart';
+import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/travelHelpScreen/Ui/TravelHelpScreen.dart';
 
-class TravelHistoryScreen extends StatefulWidget {
-  const TravelHistoryScreen({Key? key}) : super(key: key);
+class HistoryPage extends StatefulWidget {
+  const HistoryPage({Key? key}) : super(key: key);
 
   @override
-  State<TravelHistoryScreen> createState() => _TravelHistoryScreenState();
+  State<HistoryPage> createState() => _HistoryPageState();
 }
 
-class _TravelHistoryScreenState extends State<TravelHistoryScreen> {
+class _HistoryPageState extends State<HistoryPage> {
   late Future<List<dynamic>?> _futureHistory;
 
   @override
@@ -61,6 +63,14 @@ class _TravelHistoryScreenState extends State<TravelHistoryScreen> {
             itemCount: history.length,
             itemBuilder: (ctx, i) {
               final item = history[i];
+              final travelId = item['travel_id'] as int? ?? 0;
+
+              // PEGUE a instância do provider (listen: false para não reconstruir aqui)
+              final passengerUnreadProv =
+                  context.read<PassengerUnreadMessagesProvider>();
+
+              final unreadCountForThisTravel =
+                  passengerUnreadProv.getUnreadCountForTravel(travelId);
               final brand = item["vehicle_brand"] ?? '';
               final model = item["vehicle_model"] ?? '';
               final color = item["vehicle_color"] ?? '';
@@ -125,6 +135,7 @@ class _TravelHistoryScreenState extends State<TravelHistoryScreen> {
                   status: displayStatus,
                   category: category,
                   local: local,
+                  unreadMessages: unreadCountForThisTravel,
                 ),
               );
             },

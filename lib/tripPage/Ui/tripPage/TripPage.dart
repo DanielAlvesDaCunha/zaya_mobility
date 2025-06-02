@@ -16,6 +16,7 @@ import 'package:syt/chat/Ui/Chat.dart';
 import 'package:syt/chat/data/provider/ChatProvider.dart';
 import 'package:syt/chat/data/service/ChatService.dart';
 import 'package:syt/drawer/data/service/icon/photo_aws_manager.dart';
+import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/data/service/PassengerService.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
 import 'package:syt/reviewTrips/Ui/review_page.dart';
@@ -139,12 +140,39 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    debugPrint(
+        "[TripPage - Passageiro] dispose() chamado."); // Adicione um log para clareza
+
     _locationTimer?.cancel();
     _rideStatusTimer?.cancel();
     _driverAnimationController?.dispose();
     _blinkController.dispose();
-    Provider.of<ChatProvider>(context, listen: false)
-        .dispose(); // ou closeWebSocket()
+
+    // Notifique o PassengerUnreadMessagesProvider que o usuário saiu da TripPage
+    // Isso ajuda a lógica de notificações na PassengerHomeScreen
+    try {
+      final passengerUnreadProvider =
+          Provider.of<PassengerUnreadMessagesProvider>(context, listen: false);
+      passengerUnreadProvider
+          .userLeftTripPage(); // Assumindo que você tem este método lá
+      debugPrint(
+          "[TripPage - Passageiro] passengerUnreadProvider.userLeftTripPage() chamado.");
+    } catch (e) {
+      debugPrint(
+          "[TripPage - Passageiro] Erro ao acessar PassengerUnreadMessagesProvider no dispose: $e");
+      // Isso pode acontecer se o provider já foi "disposed" ou o contexto não é mais válido
+      // para esta operação específica, embora `listen: false` seja geralmente seguro.
+    }
+
+    // Dispose do ChatProvider específico da TripPage
+    try {
+      Provider.of<ChatProvider>(context, listen: false).dispose();
+      debugPrint("[TripPage - Passageiro] ChatProvider.dispose() chamado.");
+    } catch (e) {
+      debugPrint(
+          "[TripPage - Passageiro] Erro ao acessar ChatProvider no dispose: $e");
+    }
+
     super.dispose();
   }
 

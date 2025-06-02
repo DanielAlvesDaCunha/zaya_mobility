@@ -1,35 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:syt/drawer/data/service/AccountService.dart';
+import 'package:provider/provider.dart';
 import 'package:syt/drawer/Ui/widgetsDrawer/updateConta/ContaConfig.dart';
-import 'package:syt/payment/Ui/PaymentScreen.dart';
+import 'package:syt/drawer/data/service/AccountService.dart';
+import 'package:syt/drawer/data/service/icon/photo_aws_manager.dart';
 import 'package:syt/historyTrips/Ui/HistoryPage.dart';
+import 'package:syt/notifications/data/provider/notifications_provider.dart';
+import 'package:syt/payment/Ui/PaymentScreen.dart';
+import 'package:syt/payment/data/provider/PaymentProvider.dart';
 
 class DrawerConfig extends StatefulWidget {
   final VoidCallback onSettingsTap;
-
-  const DrawerConfig({required this.onSettingsTap, Key? key}) : super(key: key);
+  const DrawerConfig({required this.onSettingsTap, super.key});
 
   @override
-  _DrawerConfigState createState() => _DrawerConfigState();
+  State<DrawerConfig> createState() => _DrawerConfigState();
 }
 
 class _DrawerConfigState extends State<DrawerConfig> {
-  String userName = "Carregando...";
-  String userEmail = "Carregando...";
-  String userPhoto = "";
+  String userName  = 'Carregando…';
+  String userEmail = 'Carregando…';
+  ImageProvider? avatar;
 
   @override
   void initState() {
     super.initState();
+    UserPhotoService.getUserPhotoProvider().then((img) {
+      if (mounted) setState(() => avatar = img);
+    });
     _loadUserInfo();
   }
 
   Future<void> _loadUserInfo() async {
-    final userInfo = await AccountService.getUserInfo();
-    if (userInfo != null) {
+    final info = await AccountService.getUserInfo();
+    if (info != null && mounted) {
       setState(() {
-        userName  = userInfo['name']  ?? "Nome não disponível";
-        userEmail = userInfo['email'] ?? "E-mail não disponível";
+        userName  = info['name']  ?? 'Nome não disponível';
+        userEmail = info['email'] ?? 'E-mail não disponível';
       });
     }
   }
@@ -40,124 +46,142 @@ class _DrawerConfigState extends State<DrawerConfig> {
     final h           = size.height;
     final w           = size.width;
 
-    // Ajuste essas proporções como fizer mais sentido no seu design:
-    final topPad      = h * 0.06;   // 6% da altura
-    final sectionPad  = h * 0.02;   // 2% da altura
-    final avatarRad   = h * 0.05;   // 5% da altura
-    final iconSz      = h * 0.03;   // 3% da altura
-    final fontLarge   = h * 0.017;  // 2.2% da altura
-    final fontSmall   = h * 0.018;  // 1.8% da altura
-    final itemSpacing = h * 0.02;   // 2% da altura
-    final horzGap     = w * 0.04;   // 4% da largura
+    // proporções
+    final avatarRad   = h * 0.05;
+    final iconSz      = h * 0.032;
+    final fontLarge   = h * 0.02;
+    final fontSmall   = h * 0.016;
+    final itemSpacing = h * 0.02;
+    final fontName   = h * 0.018;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.only(top: topPad),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // ─── Cabeçalho ───────────────────────────────
-          Padding(
-            padding: EdgeInsets.only(top: sectionPad),
-            child: Container(
-              padding: EdgeInsets.all(sectionPad),
-              child: Row(
+    final totalUnread =
+        context.watch<PassengerUnreadMessagesProvider>().totalUnreadMessages;
+
+    return SafeArea(
+      child: SizedBox(
+        width: w * 0.7,
+        height: h,
+        child: Column(
+          children: [
+            /*────────── Cabeçalho ──────────*/
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: itemSpacing),
+              child: Column(
                 children: [
                   CircleAvatar(
                     radius: avatarRad,
                     backgroundColor: Colors.blue,
-                    backgroundImage: userPhoto.isNotEmpty
-                        ? NetworkImage(userPhoto)
-                        : null,
-                    child: userPhoto.isEmpty
+                    backgroundImage: avatar,
+                    child: avatar == null
                         ? Icon(Icons.person,
                             size: avatarRad * 1.2, color: Colors.white)
                         : null,
                   ),
-                  SizedBox(width: horzGap),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        userName,
-                        style: TextStyle(
-                          fontSize: fontLarge,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: itemSpacing / 2),
-                      Text(
-                        userEmail,
-                        style: TextStyle(
-                          fontSize: fontSmall,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ],
+                  SizedBox(height: itemSpacing / 2),
+                  Text(userName,
+                      style: TextStyle(
+                          fontSize:fontName, fontWeight: FontWeight.bold)),
+                  Text(userEmail,
+                      style:
+                          TextStyle(fontSize: fontSmall, color: Colors.black54)),
+                ],
+              ),
+            ),
+          SizedBox(height: h * 0.02), // espaçamento entre cabeçalho e lista
+            /*────────── Lista rolável ──────*/
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.only(top: itemSpacing),
+                children: [
+                  //----------------------------------------------------------------
+                  ListTile(
+                    leading: Icon(Icons.account_circle, size: iconSz),
+                    title: Text('Conta', style: TextStyle(fontSize: fontLarge)),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ContaConfig()),
+                    ),
+                  ),
+                  //----------------------------------------------------------------
+                  ListTile(
+                    leading: Icon(Icons.location_on, size: iconSz),
+                    title: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Viagens',
+                            style: TextStyle(fontSize: fontLarge)),
+                        if (totalUnread > 0)
+                          Container(
+                            padding: const EdgeInsets.all(1),
+                            decoration: BoxDecoration(
+                              color: Colors.red,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            constraints: const BoxConstraints(
+                                minWidth: 16, minHeight: 16),
+                            alignment: Alignment.center,
+                            child: Text(
+                              totalUnread > 99 ? '99+' : '$totalUnread',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                      ],
+                    ),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HistoryPage()),
+                    ),
+                  ),
+                  //----------------------------------------------------------------
+                  ListTile(
+                    leading: Icon(Icons.wallet, size: iconSz),
+                    title: Text('Pagamentos', style: TextStyle(fontSize: fontLarge)),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const PaymentScreen()),
+                    ),
+                  ),
+                
+                  //----------------------------------------------------------------
+                  ListTile(
+                    leading: Icon(Icons.help, size: iconSz),
+                    title:
+                        Text('Ajuda', style: TextStyle(fontSize: fontLarge)),
+                    onTap: () {}, // coloque sua navegação se existir
+                  ),
+                  //----------------------------------------------------------------
+                  ListTile(
+                    leading: Icon(Icons.settings, size: iconSz),
+                    title: Text('Ajustes', style: TextStyle(fontSize: fontLarge)),
+                    onTap: widget.onSettingsTap,
                   ),
                 ],
               ),
             ),
-          ),
 
-          SizedBox(height: itemSpacing),
-
-          // ─── Itens do menu ──────────────────────────
-          ListView(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            children: [
-              _buildTile(Icons.account_circle, "Conta", iconSz, fontLarge, () {
-                Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const ContaConfig()));
-              }),
-              _buildTile(Icons.wallet, "Pagamentos", iconSz, fontLarge, () {
-                Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const PaymentScreen()));
-              }),
-              _buildTile(Icons.location_on, "Viagens", iconSz, fontLarge, () {
-                Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const TravelHistoryScreen()));
-              }),
-              _buildTile(Icons.help, "Ajuda", iconSz, fontLarge, null),
-              _buildTile(Icons.settings, "Ajustes", iconSz, fontLarge, widget.onSettingsTap),
-              _buildTile(Icons.group, "Convide Amigos", iconSz, fontLarge, null),
-              _buildTile(Icons.directions_car, "Seja Motorista", iconSz, fontLarge, null),
-            ],
-          ),
-
-          // ─── Fechar Drawer ──────────────────────────
-          Padding(
-            padding: EdgeInsets.only(bottom: sectionPad),
-            child: ListTile(
-              title: Center(
-                child: Text(
-                  "Fechar",
-                  style: TextStyle(
-                    fontSize: fontLarge,
-                    color: Colors.blue,
-                    fontWeight: FontWeight.bold,
+            /*────────── Botão Fechar fixo ──*/
+            Padding(
+              padding: EdgeInsets.only(bottom: itemSpacing),
+              child: Center(
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    'Fechar',
+                    style: TextStyle(
+                      fontSize: fontLarge,
+                      color: Colors.blue,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
-              onTap: () => Navigator.pop(context),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-
-  ListTile _buildTile(
-    IconData icon,
-    String text,
-    double iconSize,
-    double fontSize,
-    VoidCallback? onTap,
-  ) {
-    return ListTile(
-      leading: Icon(icon, size: iconSize),
-      title: Text(text, style: TextStyle(fontSize: fontSize)),
-      onTap: onTap,
     );
   }
 }

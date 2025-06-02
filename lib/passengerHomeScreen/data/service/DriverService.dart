@@ -149,34 +149,48 @@ class DriverService {
   }
 
   static Future<List<LatLng>> getRouteBetweenLocations({
-    required LatLng start,
-    required LatLng end,
-  }) async {
-    final String apiKey = 'AIzaSyBYk7z8kr6CfzDuB94ov_utFeR72QnGeVs';
-    final String url =
-        'https://maps.googleapis.com/maps/api/directions/json?origin=${start.latitude},${start.longitude}&destination=${end.latitude},${end.longitude}&key=$apiKey';
+  required LatLng start,
+  required LatLng end,
+}) async {
+  // 🔑  chave TomTom – deixe em .env na prática
+  const String apiKey = '[TOMTOM_API_KEY]';
 
-    try {
-      final response = await http.get(Uri.parse(url));
+  final url = Uri.parse(
+    'https://api.tomtom.com/routing/1/'
+    'calculateRoute/'
+    '${start.latitude},${start.longitude}:'
+    '${end.latitude},${end.longitude}/json'
+    '?key=$apiKey'
+    '&traffic=true'
+    '&routeRepresentation=polyline'  // devolve lista de pontos
+    '&travelMode=car',
+  );
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+  try {
+    final response = await http.get(url);
 
-        if (data['routes'] != null && data['routes'].isNotEmpty) {
-          final points = data['routes'][0]['overview_polyline']['points'];
-          return _decodePolyline(points);
-        } else {
-          throw Exception("Nenhuma rota encontrada entre as localizações.");
-        }
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+
+      // pontos ficam em routes[0].legs[0].points
+      final pointsJson = data['routes']?[0]?['legs']?[0]?['points'] as List?;
+
+      if (pointsJson != null && pointsJson.isNotEmpty) {
+        return pointsJson
+            .map<LatLng>((p) => LatLng(p['latitude'], p['longitude']))
+            .toList();
       } else {
-        throw Exception(
-            "Erro ao obter rota: ${response.statusCode} - ${response.body}");
+        throw Exception("Nenhuma rota encontrada entre as localizações.");
       }
-    } catch (e) {
-      debugPrint("Erro ao obter rota: $e");
-      return [];
+    } else {
+      throw Exception(
+          "Erro ao obter rota: ${response.statusCode} - ${response.body}");
     }
+  } catch (e) {
+    debugPrint("Erro ao obter rota: $e");
+    return [];
   }
+}
 
   static List<LatLng> _decodePolyline(String encoded) {
     List<LatLng> polyline = [];

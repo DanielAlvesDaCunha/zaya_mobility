@@ -55,53 +55,57 @@ class _SettingsAddressInputState extends State<SettingsAddressInput> {
       return;
     }
 
-    if (_sessionToken == null) {
-      _sessionToken = const Uuid().v4();
-    }
-
     try {
-      Position position = await Geolocator.getCurrentPosition();
-      String countryCode = "br";
-      String languageParam = "pt-BR";
+      // 1. Localização do usuário (para priorizar resultados próximos)
+      final Position position = await Geolocator.getCurrentPosition();
 
-      // Exemplo: se estiver em Portugal
+      // 2. País e idioma dinâmicos
+      String countryCode = "BR";
+      String languageParam = "pt-BR";
       if (position.latitude >= 36.9 &&
           position.latitude <= 42.15 &&
           position.longitude >= -9.5 &&
           position.longitude <= -6.2) {
-        countryCode = "pt";
+        countryCode = "PT";
         languageParam = "pt-PT";
       }
 
-      final String url =
-          'https://maps.googleapis.com/maps/api/place/autocomplete/json?'
-          'input=$input'
-          '&key=${widget.apiKey}'
-          '&language=$languageParam'
-          '&location=${position.latitude},${position.longitude}'
-          '&radius=10000'
-          '&types=address'
-          '&components=country:$countryCode'
-          '&sessiontoken=$_sessionToken'
-          '&strictbounds';
+      // 3. Monta URL TomTom Search (type-ahead)
+      final encoded = Uri.encodeComponent(input.trim());
+      final uri = Uri.parse(
+        'https://api.tomtom.com/search/2/search/$encoded.json'
+        '?key=${widget.apiKey}'
+        '&typeahead=true'
+        '&limit=5'
+        '&lat=${position.latitude}'
+        '&lon=${position.longitude}'
+        '&countrySet=$countryCode'
+        '&language=$languageParam',
+      );
 
-      final response = await http.get(Uri.parse(url));
+      // 4. Requisição HTTP
+      final response = await http.get(uri);
 
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data['status'] == 'OK') {
-          setState(() {
-            _suggestions = (data['predictions'] as List)
-                .map<Map<String, String>>((p) => {
-                      'description': p['description'] as String,
-                      'place_id': p['place_id'] as String,
-                    })
-                .toList();
-          });
-        }
+      if (response.statusCode != 200) return; // erro simples
+
+      final data = json.decode(response.body);
+
+      // 5. Converte resultados para o formato esperado
+      if (data['results'] != null) {
+        setState(() {
+          _suggestions = (data['results'] as List)
+              .map<Map<String, String>>((r) => {
+                    'description':
+                        r['address']?['freeformAddress'] as String? ?? '',
+                    'place_id': r['id'] as String? ??
+                        '${r['position']?['lat']},${r['position']?['lon']}',
+                  })
+              .where((m) => m['description']!.isNotEmpty)
+              .toList();
+        });
       }
     } catch (e) {
-      debugPrint('Erro ao buscar sugestões: $e');
+      debugPrint('Erro ao buscar sugestões TomTom: $e');
     }
   }
 

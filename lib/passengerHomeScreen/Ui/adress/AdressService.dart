@@ -1,57 +1,45 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-class AddressService {
-  final String apiKey;
+Future<Map<String, String>> getAddressComponentsFromLatLng(
+    double lat, double lng) async {
+  const String apiKey = '[TOMTOM_API_KEY]'; // Substitua pela sua chave da API TomTom
 
-  AddressService({required this.apiKey});
+  final url = Uri.parse(
+    'https://api.tomtom.com/search/2/reverseGeocode/$lat,$lng.json'
+    '?key=$apiKey'
+    '&radius=100'       // metros – ajustável
+    '&language=pt-BR',  // pt-PT se preferir
+  );
 
-  Future<Map<String, String>> getAddressComponentsFromLatLng(
-      double lat, double lng) async {
-    final url =
-        'https://maps.googleapis.com/maps/api/geocode/json?latlng=$lat,$lng&key=$apiKey';
+  try {
+    final response = await http.get(url);
 
-    final response = await http.get(Uri.parse(url));
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
 
-      // Se "results" não está vazio, parseia os address_components
-      if (data['results'] != null && data['results'].isNotEmpty) {
-        final addressComponents = data['results'][0]['address_components'];
-        debugPrint("Componentes retornados: ${jsonEncode(addressComponents)}");
-
-        String street = '';
-        String streetNumber = '';
-        String locality = '';
-        String postalCode = '';
-        String country = '';
-
-        for (var component in addressComponents) {
-          final List types = component['types'];
-          if (types.contains('street_number')) {
-            streetNumber = component['long_name'];
-          } else if (types.contains('route')) {
-            street = component['long_name'];
-          } else if (types.contains('locality')) {
-            locality = component['long_name'];
-          } else if (types.contains('postal_code')) {
-            postalCode = component['long_name'];
-          } else if (types.contains('country')) {
-            country = component['long_name'];
-          }
-        }
+      // A resposta fica em addresses[0].address
+      if (data['addresses'] != null && data['addresses'].isNotEmpty) {
+        final addr = data['addresses'][0]['address'];
+        debugPrint("Componentes retornados: ${jsonEncode(addr)}");
 
         return {
-          'street': street,
-          'streetNumber': streetNumber,
-          'locality': locality,
-          'postalCode': postalCode,
-          'country': country,
+          'street'      : addr['streetName']   ?? '',
+          'streetNumber': addr['streetNumber'] ?? '',
+          'locality'    : addr['municipality'] ?? '',
+          'postalCode'  : addr['postalCode']   ?? '',
+          'country'     : addr['country']      ?? '',
         };
       }
+    } else {
+      debugPrint(
+          "Erro TomTom reverse geocode: ${response.statusCode} - ${response.body}");
     }
-
-    return {};
+  } catch (e) {
+    debugPrint("Exceção TomTom reverse geocode: $e");
   }
+
+  return {};
 }

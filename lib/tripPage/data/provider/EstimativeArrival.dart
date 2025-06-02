@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -6,92 +7,64 @@ import 'package:http/http.dart' as http;
 
 class EstimatedArrivalProvider extends ChangeNotifier {
   String _estimatedTime = "Calculando...";
+  DateTime? _lastFetch; // ← NOVO
+  bool _isFetching = false; // ← NOVO
+  Duration _cooldown = const Duration(seconds: 30);
+
   String get estimatedTime => _estimatedTime;
 
-  /// Chama a nova Google Routes API (v2) para obter o tempo estimado de chegada.
-  /// Substitui o antigo Directions API.
   Future<void> fetchEstimatedArrivalTime(LatLng start, LatLng end) async {
-    final apiKey = dotenv.env['APIMAPS'] ?? '';
+    final now = DateTime.now();
+
+    // 1) Se ainda está em cooldown, retorna imediatamente
+    if (_lastFetch != null && now.difference(_lastFetch!) < _cooldown) return;
+    // 2) Evita sobreposição
+    if (_isFetching) return;
+
+    _isFetching = true;
+    final apiKey = dotenv.env['TOMTOM_API_KEY'] ?? '';
     if (apiKey.isEmpty) {
-      _estimatedTime = "Erro na API (chave ausente)";
+      _estimatedTime = "Erro: chave TomTom ausente";
+      _isFetching = false;
       notifyListeners();
       return;
     }
 
-    // Endpoint da Routes API (v2)
-    final url =
-        Uri.parse('https://routes.googleapis.com/directions/v2:computeRoutes');
-
-    // Corpo do POST em JSON
-    final body = {
-      "origin": {
-        "location": {
-          "latLng": {"latitude": start.latitude, "longitude": start.longitude}
-        }
-      },
-      "destination": {
-        "location": {
-          "latLng": {"latitude": end.latitude, "longitude": end.longitude}
-        }
-      },
-      "travelMode": "DRIVE",
-      "routingPreference": "TRAFFIC_AWARE", // Exemplo: ciente do trânsito
-      "languageCode": "pt-BR",
-      "units": "METRIC",
-      // Se quiser rotas alternativas, defina "computeAlternativeRoutes": true
-    };
+    final url = Uri.parse(
+      'https://api.tomtom.com/routing/1/calculateRoute/'
+      '${start.latitude},${start.longitude}:'
+      '${end.latitude},${end.longitude}/json'
+      '?key=$apiKey'
+      '&routeRepresentation=summaryOnly'
+      '&traffic=true'
+      '&travelMode=car'
+      '&departureTime=now',
+    );
 
     try {
-      final response = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': apiKey,
-          // FieldMask: especifica quais campos você quer no retorno
-          'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters',
-        },
-        body: jsonEncode(body),
-      );
-
+      final response = await http.get(url);
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-
-        if (data["routes"] != null && data["routes"].isNotEmpty) {
-          final route = data["routes"][0];
-          // "duration" deve existir graças ao FieldMask 'routes.duration'
-          final duration = route["duration"]; // algo como "3600s"
-
-          if (duration is String) {
-            _estimatedTime = _parseDuration(duration);
-          } else {
-            _estimatedTime = "Sem duração";
-          }
-        } else {
-          _estimatedTime = "Nenhuma rota encontrada";
-        }
+        final secs = data['routes']?[0]?['summary']?['travelTimeInSeconds'];
+        _estimatedTime = secs is int ? _formatSeconds(secs) : "Sem duração";
       } else {
         _estimatedTime = "Erro HTTP: ${response.statusCode}";
       }
     } catch (e) {
       _estimatedTime = "Exceção: $e";
+    } finally {
+      _lastFetch = DateTime.now(); // marca horário
+      _isFetching = false;
+      notifyListeners();
     }
-
-    notifyListeners();
   }
 
-  /// Converte a string "3600s" para "60 min" ou "1h X min"
-  String _parseDuration(String durationString) {
-    if (durationString.endsWith('s')) {
-      final seconds = int.tryParse(durationString.replaceAll('s', '')) ?? 0;
-      final minutes = seconds ~/ 60;
-      if (minutes < 60) {
-        return "$minutes min";
-      } else {
-        final hours = minutes ~/ 60;
-        final remainder = minutes % 60;
-        return "$hours h $remainder min";
-      }
-    }
-    return "Desconhecido";
+  /// Converte segundos → "Xm" ou "X h Y m".
+  String _formatSeconds(int seconds) {
+    final minutes = seconds ~/ 60;
+    if (minutes < 60) return "$minutes min";
+    final hours = minutes ~/ 60;
+    final remainder = minutes % 60;
+    return "$hours h $remainder min";
   }
 }

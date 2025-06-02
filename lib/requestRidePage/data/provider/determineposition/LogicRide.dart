@@ -86,59 +86,10 @@ class RideRequestLogic {
 
     if (originPosition != null && destinationPosition != null) {
       // Chama getRoutePoints para obter a rota entre origem e destino
-      await getRoutePoints(originPosition!, destinationPosition!);
     }
   }
 
-  /// Alteramos o retorno do método para Future<List<LatLng>>
-  Future<List<LatLng>> getRoutePoints(LatLng origin, LatLng destination) async {
-    final String url =
-        'https://maps.googleapis.com/maps/api/directions/json?origin=${origin.latitude},${origin.longitude}&destination=${destination.latitude},${destination.longitude}&key=$apiKey';
-
-    try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data['routes'] != null && data['routes'].isNotEmpty) {
-          String encodedPoints = data['routes'][0]['overview_polyline']['points'];
-          List<LatLng> routePoints = _decodePolyline(encodedPoints);
-
-          polylines = {
-            Polyline(
-              polylineId: const PolylineId('route'),
-              points: routePoints,
-              color: Colors.blue,
-              width: 4,
-            ),
-          };
-
-          return routePoints;
-        }
-      }
-    } catch (e) {
-      debugPrint("Erro ao buscar rota: $e");
-    }
-    return [];
-  }
-
-  Future<LatLng?> getCoordinatesFromAddress(String address) async {
-    final String url =
-        'https://maps.googleapis.com/maps/api/geocode/json?address=$address&key=$apiKey';
-
-    try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data['results'] != null && data['results'].isNotEmpty) {
-          final location = data['results'][0]['geometry']['location'];
-          return LatLng(location['lat'], location['lng']);
-        }
-      }
-    } catch (e) {
-      debugPrint("Erro ao buscar coordenadas: $e");
-    }
-    return null;
-  }
+ 
 
   Future<String> getAddressFromLatLng(double latitude, double longitude) async {
     final String url =

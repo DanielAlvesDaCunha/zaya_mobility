@@ -11,6 +11,7 @@ import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart'
 import 'package:syt/enterScreen/Ui/EnterScreen.dart';
 import 'package:syt/enterScreen/data/service/TokenService.dart';
 import 'package:syt/login/Ui/LoginPassenger.dart';
+import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/data/provider/AnimateCamera.dart';
 import 'package:syt/payment/Ui/PaymentScreen.dart';
 import 'package:syt/payment/data/provider/PaymentProvider.dart';
@@ -43,6 +44,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => PaymentProvider()),
         ChangeNotifierProvider(create: (_) => RideProviderA()),
         ChangeNotifierProvider(create: (_) => RideProvider()),
+        ChangeNotifierProvider(create: (_) => PassengerUnreadMessagesProvider()), // <--- ADICIONE AQUI
 
         ChangeNotifierProvider(create: (_) => RideProvider(routeApi: TomTomRouteApi(apiKey: dotenv.env['TOMTOM_API_KEY']!),)),
         ChangeNotifierProvider(create: (_) => EstimatedArrivalProvider()),

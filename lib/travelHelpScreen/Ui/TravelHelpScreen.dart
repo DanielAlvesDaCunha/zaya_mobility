@@ -1,27 +1,25 @@
 // lib/historyTrips/Ui/screens/travel_help_screen.dart
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart'; // Adicionado para formatação de data/hora
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:syt/chat/Ui/Chat.dart';
 import 'package:syt/chat/data/provider/ChatProvider.dart';
-import 'package:syt/historyTrips/Ui/widgets/TravelCard.dart'; // Adicionado para usar o TravelCard
+import 'package:syt/historyTrips/Ui/widgets/TravelCard.dart';
 
 class TravelHelpScreen extends StatelessWidget {
   final Map<String, dynamic> travel;
   const TravelHelpScreen({super.key, required this.travel});
 
-  // Função auxiliar para formatar data/hora (semelhante à de TravelHistoryScreen)
   String _formatDateTime(String? isoDate) {
     if (isoDate == null || isoDate.isEmpty) return '';
     try {
       final dt = DateTime.parse(isoDate);
       return DateFormat('dd/MM/yyyy HH:mm').format(dt);
     } catch (e) {
-      return isoDate; // Retorna a data original se houver erro no parse
+      return isoDate;
     }
   }
 
-  // Função auxiliar para traduzir status (semelhante à de TravelHistoryScreen)
   String _getDisplayStatus(String? rawStatus) {
     String displayStatus;
     if (rawStatus == null) return "Status desconhecido";
@@ -29,15 +27,13 @@ class TravelHelpScreen extends StatelessWidget {
       case "COMPLETED":
         displayStatus = "Viagem finalizada";
         break;
-      // CASOS DE CANCELAMENTO ATUALIZADOS
       case "CANCELED_DRIVER":
         displayStatus = "Cancelada pelo motorista";
         break;
       case "CANCELED_PASSENGER":
         displayStatus = "Cancelada pelo passageiro";
         break;
-      // CASO DE REQUISIÇÃO ATUALIZADO
-      case "REQUESTED": // Anteriormente "REQUEST"
+      case "REQUESTED":
         displayStatus = "Viagem requisitada";
         break;
       case "ACCEPTED":
@@ -57,15 +53,8 @@ class TravelHelpScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final travelId =
-        travel['travel_id'] as int?; // Adicionado '?' para segurança
+    final travelId = travel['travel_id'] as int?;
 
-    // ⭐ NOVO: calcula expiresAt ou usa fallback de 48 h
-    final DateTime expiresAt = travel['chat_expires_at'] != null
-        ? DateTime.parse(travel['chat_expires_at'])
-        : DateTime.now().add(const Duration(hours: 48));
-
-    // Preparar dados para o TravelCard
     final brand = travel["vehicle_brand"] ?? '';
     final model = travel["vehicle_model"] ?? '';
     final color = travel["vehicle_color"] ?? '';
@@ -75,14 +64,43 @@ class TravelHelpScreen extends StatelessWidget {
     final start = _formatDateTime(travel["start_date"] as String?);
     final end = _formatDateTime(travel["end_date"] as String?);
     final category = travel["category"] ?? 'Desconhecida';
-    final local = travel["local"] ?? '0.0,0.0'; // Coordenadas de fallback
+    final local = travel["local"] ?? '0.0,0.0';
     final driver = travel["driver_name"] ?? '';
-
     final displayStatus = _getDisplayStatus(rawSt);
 
+    void openChat() {
+      if (travelId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'ID da viagem não encontrado para iniciar o chat.')),
+        );
+        return;
+      }
+      final chatProvider = context.read<ChatProvider>();
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => ChangeNotifierProvider.value(
+          value: chatProvider,
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.75,
+            minChildSize: 0.75,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (_, ctrl) => ChatBottomSheet(
+              scrollController: ctrl,
+              travelId: travelId,
+              dragController: DraggableScrollableController(),
+            ),
+          ),
+        ),
+      );
+    }
+
     return ChangeNotifierProvider(
-      create: (_) =>
-          ChatProvider()..init(travelId ?? 0), // Usar travelId com fallback
+      create: (_) => ChatProvider()..init(travelId ?? 0),
       child: Scaffold(
         appBar: AppBar(
           leading: const BackButton(),
@@ -90,62 +108,51 @@ class TravelHelpScreen extends StatelessWidget {
           centerTitle: true,
         ),
         body: SingleChildScrollView(
-          // Adicionado para evitar overflow se o card for grande
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ░░ Header azul “Como podemos ajudar?”
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: const BoxDecoration(
                   color: Color(0xFF0a488c),
                   borderRadius: BorderRadius.vertical(
-                    bottom: Radius.circular(16),
+                    bottom: Radius.circular(20),
                   ),
                 ),
                 child: const Text(
                   'Como podemos ajudar?',
-                  style: TextStyle(color: Colors.white, fontSize: 18),
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
                 ),
               ),
-
-              // ░░ Seletor de viagem
-              Material(
-                elevation: 2,
-                child: ListTile(
-                  title: const Text(
-                    'Selecione outra viagem',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  trailing: const Icon(Icons.keyboard_arrow_down),
-                  onTap: () => Navigator.pop(
-                      context), // Volta para a tela anterior (TravelHistoryScreen)
-                ),
-              ),
-
-              // ░░ Botões rápidos
+              const SizedBox(height: 8),
               Padding(
-                padding: const EdgeInsets.symmetric(
-                    vertical: 24.0,
-                    horizontal: 16.0), // Aumentado padding vertical
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: const [
-                    _QuickAction(
-                      icon: Icons.search,
-                      label: 'Perdi um item',
-                      onPressed: null, // Defina a ação desejada aqui
+                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0), // Adicionado um pouco de padding vertical
+                child: Material(
+                  elevation: 1,
+                  borderRadius: BorderRadius.circular(8),
+                  child: ListTile(
+                    title: const Text(
+                      //  Texto alterado para maior clareza da ação:
+                      'Selecionar outra viagem',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF0a488c)),
                     ),
-                    _QuickAction(
-                      icon: Icons.report,
-                      label: 'Reportar corrida',
-                      onPressed: null, // Defina a ação desejada aqui
-                    ),
-                  ],
+                    trailing: const Icon(Icons.keyboard_arrow_down,
+                        color: Color(0xFF0a488c)),
+                    onTap: () => Navigator.pop(context),
+                    tileColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
                 ),
               ),
-
-              // ⭐⭐⭐ CARD DA VIAGEM ADICIONADO AQUI ⭐⭐⭐
+              const SizedBox(height: 12.0), // Ajuste fino no espaçamento
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
@@ -153,94 +160,44 @@ class TravelHelpScreen extends StatelessWidget {
                   type: "$brand $model ($color)",
                   dateTime: "Início: $start",
                   endDate: "Fim: $end",
-                  destination:
-                      "Placa: $plate", // No seu TravelCard, 'destination' é usado para a placa
+                  destination: "Placa: $plate",
                   price: priceRaw,
                   status: displayStatus,
                   category: category,
-                  local: local, origin: "Motorista: $driver",
+                  local: local,
+                  origin: "Motorista: $driver", unreadMessages: 0, // Adicionei um valor fixo para unreadMessages
                 ),
               ),
-              // ⭐⭐⭐ FIM DO CARD DA VIAGEM ⭐⭐⭐
-
-              // Espaçamento adicional antes do botão de chat, se necessário
-              const SizedBox(
-                  height:
-                      80), // Ajuste conforme a necessidade para o FAB não sobrepor
-            ],
-          ),
-        ),
-
-        // ░░ Botão flutuante de Chat
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: const Color(0xFF6C63FF),
-          icon: const Icon(Icons.chat),
-          label: const Text('Chat'),
-          onPressed: () {
-            if (travelId == null) {
-              // Tratar caso onde travelId não está disponível
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                    content: Text(
-                        'ID da viagem não encontrado para iniciar o chat.')),
-              );
-              return;
-            }
-
-            final chatProvider = context.read<ChatProvider>();
-
-            showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (_) => ChangeNotifierProvider.value(
-                value: chatProvider,
-                child: DraggableScrollableSheet(
-                  initialChildSize: 0.75,
-                  minChildSize: 0.75,
-                  maxChildSize: 0.95,
-                  expand: false,
-                  builder: (_, ctrl) => ChatBottomSheet(
-                    scrollController: ctrl,
-                    travelId: travelId,
-                    dragController: DraggableScrollableController(),
+              const SizedBox(height: 24.0),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 20.0, vertical: 16.0),
+                child: ElevatedButton.icon(
+                  icon: const Icon(Icons.chat_bubble_outline_rounded,
+                      color: Colors.white),
+                  label: const Text(
+                    'ABRIR CHAT DE AJUDA',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: Colors.white),
+                  ),
+                  onPressed: openChat,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF6C63FF),
+                    padding: const EdgeInsets.symmetric(vertical: 14.0),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                    ),
+                    elevation: 3,
                   ),
                 ),
               ),
-            );
-          },
+              const SizedBox(height: 24.0),
+            ],
+          ),
         ),
-        floatingActionButtonLocation:
-            FloatingActionButtonLocation.endFloat, // Posição do FAB
       ),
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        FloatingActionButton(
-          heroTag: label, // Garante heroTags únicos
-          mini: true,
-          onPressed: onPressed,
-          backgroundColor: const Color(0xFF0a488c),
-          child: Icon(icon, color: Colors.white),
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: const TextStyle(fontSize: 12)),
-      ],
     );
   }
 }

@@ -117,7 +117,7 @@ class _SettingsMenuState extends State<SettingsMenu> {
                       SettingsAddressInput(
                         controller: _addrCtrl,
                         label: 'Endereço',
-                        apiKey: dotenv.env['APIMAPS'] ?? '',
+                        apiKey: dotenv.env['TOMTOM_API_KEY'] ?? '',
                         // onSubmitted: (_) => _save(), // Consider if onSubmitted should trigger _save or just fill
                         onSubmitted: (String selectedAddress) {
                           // If you want to auto-submit when an address is selected from suggestions:
@@ -137,18 +137,7 @@ class _SettingsMenuState extends State<SettingsMenu> {
                       if (_editingId != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 8.0),
-                          child: TextButton(
-                            onPressed: () {
-                              setState(() {
-                                _editingId = null;
-                                _nameCtrl.clear();
-                                _addrCtrl.clear();
-                                _addrError = null;
-                                _formKey.currentState?.reset();
-                              });
-                            },
-                            child: const Text('Cancelar Edição / Novo'),
-                          ),
+                          
                         ),
                     ],
                   ),

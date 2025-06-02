@@ -88,7 +88,7 @@ class _AddressInputState extends State<AddressInput> {
         followerAnchor: Alignment.topCenter,
 
         // Se quiser colar sem espaço, mantenha (0, 0). Se precisar puxar para cima, use (0, -4) etc.
-        offset: const Offset(0, 0),
+offset: const Offset(0, -1), // sobrepõe 1 px do contorno
 
         child: Material(
           elevation: 2,
@@ -101,23 +101,28 @@ class _AddressInputState extends State<AddressInput> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: _suggestedPlaces.isNotEmpty
-                ? ListView.builder(
-                    itemCount: _suggestedPlaces.length,
-                    itemBuilder: (context, index) {
-                      final suggestion = _suggestedPlaces[index];
-                      return ListTile(
-                        title: Text(suggestion['description'] ?? ''),
-                        onTap: () {
-                          final address = suggestion['description'] ?? '';
-                          widget.controller.text = address;
-                          widget.onSubmitted(address);
-                          _removeOverlay();
-                          _resetSessionToken();
-                        },
-                      );
-                    },
-                  )
-                : const Center(child: Text("Sem sugestões")),
+    ? MediaQuery.removePadding(
+        context: context,
+        removeTop: true,      // <-- tira o padding superior
+        child: ListView.builder(
+          padding: EdgeInsets.zero,   // garante nenhum outro padding
+          itemCount: _suggestedPlaces.length,
+          itemBuilder: (context, index) {
+            final suggestion = _suggestedPlaces[index];
+            return ListTile(
+              title: Text(suggestion['description'] ?? ''),
+              onTap: () {
+                final address = suggestion['description'] ?? '';
+                widget.controller.text = address;
+                widget.onSubmitted(address);
+                _removeOverlay();
+                _resetSessionToken();
+              },
+            );
+          },
+        ),
+      )
+    : const Center(child: Text("Sem sugestões")),
           ),
         ),
       ),
@@ -137,11 +142,11 @@ class _AddressInputState extends State<AddressInput> {
     if (query.isEmpty) {
       setState(() => _suggestedPlaces = []);
       _removeOverlay();
-      _resetSessionToken();
+      _resetSessionToken(); // mantém, mas não é usado pelo TomTom
       return;
     }
 
-    // Obter a posição atual
+    /* ───── localização atual para priorizar resultados próximos ───── */
     Position? position;
     try {
       position = await Geolocator.getCurrentPosition(
@@ -152,67 +157,64 @@ class _AddressInputState extends State<AddressInput> {
       return;
     }
 
-    // Define país e idioma dinamicamente
-    String countryCode = "br";
-    String languageParam = "pt-BR";
-    // Exemplo de lógica para trocar país/idioma se estiver em Portugal
+    /* ───── país/idioma dinâmico ───── */
+    String countryCode = 'BR';
+    String languageParam = 'pt-BR';
     if (position.latitude >= 36.9 &&
         position.latitude <= 42.15 &&
         position.longitude >= -9.5 &&
         position.longitude <= -6.2) {
-      countryCode = "pt";
-      languageParam = "pt-PT";
+      countryCode = 'PT';
+      languageParam = 'pt-PT';
     }
 
-    _initSessionToken();
-    final String url =
-        'https://maps.googleapis.com/maps/api/place/autocomplete/json?'
-        'input=$query'
-        '&key=${widget.apiKey}'
-        '&language=$languageParam'
-        '&location=${position.latitude},${position.longitude}'
-        '&radius=10000'
-        '&types=address'
-        '&components=country:$countryCode'
-        '&sessiontoken=$_sessionToken'
-        // Se quiser limitar estritamente àquele raio, pode testar sem esse param
-        '&strictbounds';
+    /* ───── chamada TomTom Search (typeahead) ───── */
+    final encoded = Uri.encodeComponent(query.trim());
+    final uri = Uri.parse(
+      'https://api.tomtom.com/search/2/search/$encoded.json'
+      '?key=${widget.apiKey}'
+      '&typeahead=true'
+      '&limit=5'
+      '&lat=${position.latitude}'
+      '&lon=${position.longitude}'
+      '&countrySet=$countryCode'
+      '&language=$languageParam',
+    );
 
     try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
+      final response = await http.get(uri);
 
-        if (data['status'] != 'OK') {
-          debugPrint("Erro da API: ${data['status']}");
-          return;
-        }
+      if (response.statusCode != 200) {
+        debugPrint("Erro TomTom Search: ${response.statusCode}");
+        return;
+      }
 
-        if (data['predictions'] != null) {
-          final predictions = data['predictions'] as List<dynamic>;
-          setState(() {
-            // Converte as predições da API para a lista _suggestedPlaces
-            _suggestedPlaces = predictions.map<Map<String, String>>((p) {
-              return {
-                'description': p['description'] as String,
-                'place_id': p['place_id'] as String,
-              };
-            }).toList();
-          });
-        }
+      final data = json.decode(response.body);
+
+      if (data['results'] != null) {
+        final results = data['results'] as List<dynamic>;
+        setState(() {
+          _suggestedPlaces = results
+              .map<Map<String, String>>((r) {
+                final addr = r['address']?['freeformAddress'] as String? ?? '';
+                final id = r['id'] as String? ??
+                    '${r['position']?['lat']},${r['position']?['lon']}';
+                return {'description': addr, 'place_id': id};
+              })
+              .where((m) => m['description']!.isNotEmpty)
+              .toList();
+        });
       }
     } catch (e) {
-      debugPrint("Erro na requisição: $e");
+      debugPrint("Erro na requisição TomTom: $e");
       setState(() => _suggestedPlaces = []);
       _removeOverlay();
       return;
     }
 
-    // Se tiver sugestões, exibe overlay, senão remove
+    /* ───── exibe/oculta overlay conforme resultados ───── */
     if (_suggestedPlaces.isNotEmpty) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        _showOverlay();
-      });
+      SchedulerBinding.instance.addPostFrameCallback((_) => _showOverlay());
     } else {
       _removeOverlay();
     }
