@@ -1,19 +1,13 @@
 import 'package:flutter/foundation.dart';
-import 'package:provider/provider.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:syt/notifications/data/models/notifications_persistent.dart';
 
 class PassengerUnreadMessagesProvider with ChangeNotifier {
-  // Propriedades existentes para contagem de mensagens não lidas
   Map<int, int> _unreadCounts = {};
+  int? _focusedTripPageId;
+  int? _openedChatSheetId;
 
-  // NOVAS PROPRIEDADES para rastrear o contexto da UI
-  int? _focusedTripPageId; // ID da TripPage atualmente em foco (se houver)
-  int?
-      _openedChatSheetId; // ID do ChatBottomSheet atualmente aberto (se houver)
-  
-  // Getters existentes
-  Map<int, int> get unreadCounts => _unreadCounts;
-
-  // NOVOS GETTERS para o contexto da UI
+  Map<int, int> get unreadCounts => Map.unmodifiable(_unreadCounts);
   int? get focusedTripPageId => _focusedTripPageId;
   int? get openedChatSheetId => _openedChatSheetId;
 
@@ -21,116 +15,203 @@ class PassengerUnreadMessagesProvider with ChangeNotifier {
     return _unreadCounts[travelId] ?? 0;
   }
 
+  void setAllUnreadCounts(Map<int, int> counts) {
+    if (!mapEquals(_unreadCounts, counts)) {
+      _unreadCounts = Map.from(counts);
+      debugPrint(
+          '[PassengerUnreadMessagesProvider] Todas as contagens definidas: $_unreadCounts');
+      notifyListeners();
+    }
+  }
+
   int get totalUnreadMessages {
     if (_unreadCounts.isEmpty) return 0;
     return _unreadCounts.values.fold(0, (sum, count) => sum + count);
   }
 
-  // Métodos existentes para contagem
-  void incrementUnreadCount(int travelId) {
-    _unreadCounts[travelId] = (_unreadCounts[travelId] ?? 0) + 1;
-    debugPrint(
-        '[UnreadMessagesProvider] Contagem incrementada para #$travelId para ${_unreadCounts[travelId]}. focusedTripPageId: $_focusedTripPageId, openedChatSheetId: $_openedChatSheetId'); // LOG IMPORTANTE
-    notifyListeners();
-  }
-
-  void clearUnreadCount(int travelId) {
-    // Só notifica se realmente houve uma mudança na contagem
+  /// Marca TODAS notificações de uma viagem como lidas, atualizando o Hive e a contagem local.
+  Future<void> markNotificationsAsReadForTravel(int travelId) async {
     if (_unreadCounts.containsKey(travelId) && _unreadCounts[travelId]! > 0) {
       _unreadCounts[travelId] = 0;
-      debugPrint('[UnreadMessagesProvider] Contagem zerada para #$travelId');
-      notifyListeners();
-    } else if (!_unreadCounts.containsKey(travelId) &&
-        0 != (_unreadCounts[travelId] ?? 0)) {
-      // Caso a chave não exista mas queremos garantir que seja 0 e notificar se mudou de um valor não nulo padrão.
-      // No entanto, com o ?? 0, isso raramente seria um "estado alterado" a menos que estivesse null e fosse para 0.
-      // Para consistência, só notificamos se a chave existia e foi alterada de >0 para 0.
     }
-  }
 
-  void clearAllUnreadCounts() {
-    if (_unreadCounts.isNotEmpty) {
-      // Só notifica se houver mudança
-      _unreadCounts = {};
-      notifyListeners();
-    }
-  }
-
-  void setAllUnreadCounts(Map<int, int> counts) {
-    _unreadCounts = Map.from(counts); // Cria uma cópia
-    notifyListeners();
-  }
-
-  // NOVOS MÉTODOS para gerenciar o contexto de foco da UI
-
-  /// Chamado quando o usuário entra em uma TripPage (a tela de corrida).
-  void userEnteredTripPage(int travelId) {
-    if (_focusedTripPageId != travelId) {
-      _focusedTripPageId = travelId;
-      // Ao focar em uma nova TripPage, assume-se que nenhum chat específico dela está aberto inicialmente.
-      // O chat sheet, ao abrir, chamará chatSheetOpenedForTrip.
-      if (_openedChatSheetId != null && _openedChatSheetId != travelId) {
-        // Se um chat de OUTRA viagem estava marcado como aberto, limpa isso, pois o foco mudou de viagem.
-        _openedChatSheetId = null;
+    try {
+      if (!Hive.isBoxOpen('notifications')) {
+        await Hive.openBox<AppNotification>('notifications');
       }
+      final notificationsBox = Hive.box<AppNotification>('notifications');
+      Map<dynamic, AppNotification> notificationsToUpdateInHive = {};
+
+      for (var key in notificationsBox.keys) {
+        final notification = notificationsBox.get(key);
+        if (notification != null &&
+            notification.payload != null &&
+            notification.payload!['travel_id'] == travelId &&
+            !notification.isRead) {
+          final updatedNotification = AppNotification(
+            id: notification.id,
+            title: notification.title,
+            body: notification.body,
+            timestamp: notification.timestamp,
+            type: notification.type,
+            payload: notification.payload,
+            isRead: true,
+          );
+          notificationsToUpdateInHive[key] = updatedNotification;
+
+          debugPrint(
+              'Marcar notificação $key (id: ${notification.id}) como lida.');
+        }
+      }
+
+      if (notificationsToUpdateInHive.isNotEmpty) {
+        await notificationsBox.putAll(notificationsToUpdateInHive);
+        debugPrint(
+            "Notificações para travelId #$travelId atualizadas com sucesso no Hive.");
+        // Validar leitura
+        for (var key in notificationsToUpdateInHive.keys) {
+          final afterUpdate = notificationsBox.get(key);
+          debugPrint(
+              'Após update, isRead da notificação $key: ${afterUpdate?.isRead}');
+        }
+      } else {
+        debugPrint(
+            "Nenhuma notificação para travelId #$travelId precisava ser atualizada.");
+      }
+    } catch (e, s) {
       debugPrint(
-          '[UnreadMessagesProvider] Usuário FOCOU na TripPage #$_focusedTripPageId');
+          "Erro ao marcar notificações como lidas para travelId #$travelId: $e\n$s");
+    } finally {
+      notifyListeners();
+      debugPrint(
+          "Listeners notificados após tentativa de marcar como lidas para travelId #$travelId.");
+    }
+  }
+
+  /// Sincroniza as contagens locais com os dados atuais do Hive.
+  Future<void> syncCountsFromHive() async {
+    debugPrint("[UnreadMessagesProvider] Sincronizando contagens do Hive...");
+    try {
+      if (!Hive.isBoxOpen('notifications')) {
+        await Hive.openBox<AppNotification>('notifications');
+        debugPrint(
+            "[UnreadMessagesProvider] Box 'notifications' aberta sob demanda.");
+      }
+      final Box<AppNotification> notificationsBox =
+          Hive.box<AppNotification>('notifications');
+
+      Map<int, int> newUnreadCounts = {};
+
+      for (var notification in notificationsBox.values) {
+        if (!notification.isRead &&
+            notification.payload != null &&
+            notification.payload!['travel_id'] != null) {
+          final int travelId = notification.payload!['travel_id'] as int;
+          newUnreadCounts[travelId] = (newUnreadCounts[travelId] ?? 0) + 1;
+        }
+      }
+
+      if (!mapEquals(_unreadCounts, newUnreadCounts)) {
+        _unreadCounts = newUnreadCounts;
+        notifyListeners();
+        debugPrint(
+            "[UnreadMessagesProvider] Contagens sincronizadas do Hive: $_unreadCounts");
+      } else {
+        debugPrint(
+            "[UnreadMessagesProvider] Contagens do Hive iguais às atuais, sem atualização.");
+      }
+    } catch (e, s) {
+      debugPrint(
+          "[UnreadMessagesProvider] Erro ao sincronizar do Hive: $e\n$s");
+    }
+  }
+
+  void incrementUnreadCount(int travelId) {
+    final oldValue = _unreadCounts[travelId] ?? 0;
+    _unreadCounts[travelId] = oldValue + 1;
+    if ((_unreadCounts[travelId] ?? 0) != oldValue) {
+      debugPrint(
+          '[UnreadMessagesProvider] Contagem incrementada para travelId #$travelId: ${_unreadCounts[travelId]}');
       notifyListeners();
     }
   }
 
-  /// Chamado quando o usuário sai de uma TripPage (ex: volta para DriverHomeScreen).
-  void userLeftTripPage() {
-    if (_focusedTripPageId != null) {
-      debugPrint(
-          '[UnreadMessagesProvider] Usuário SAIU da TripPage (era #$_focusedTripPageId)');
-      _focusedTripPageId = null;
-      // Se saiu da TripPage, nenhum chat específico daquela viagem pode estar aberto.
-      _openedChatSheetId = null;
-      notifyListeners();
-    }
-  }
-
-  /// Chamado quando um ChatBottomSheet para um `travelId` específico é aberto.
   void chatSheetOpenedForTrip(int travelId) {
+    // Chama async e não bloqueia UI, mas pode ser await no futuro se preferir
+    markNotificationsAsReadForTravel(travelId);
+
     bool needsNotify = false;
     if (_openedChatSheetId != travelId) {
       _openedChatSheetId = travelId;
-      debugPrint(
-          '[UnreadMessagesProvider] ChatSheet aberto para #$_openedChatSheetId');
       needsNotify = true;
     }
-    // Garante que o focusedTripPageId também esteja correto, pois um chat só abre dentro de uma TripPage.
     if (_focusedTripPageId != travelId) {
       _focusedTripPageId = travelId;
-      debugPrint(
-          '[UnreadMessagesProvider] Ao abrir ChatSheet, focusedTripPageId também foi definido para #$_focusedTripPageId');
       needsNotify = true;
     }
-
-    // Zera a contagem de não lidas para este chat, pois está sendo visualizado.
-    // Verifica se realmente precisa zerar para evitar notifyListeners desnecessário se já for 0.
     if (_unreadCounts[travelId] != null && _unreadCounts[travelId]! > 0) {
-      _unreadCounts[travelId] = 0;
-      debugPrint(
-          '[UnreadMessagesProvider] Contagem zerada para #$travelId AO ABRIR CHAT SHEET. focusedTripPageId: $_focusedTripPageId, openedChatSheetId(novo): $_openedChatSheetId'); // LOG IMPORTANTE
+      _unreadCounts[travelId] = 0; // zera localmente
       needsNotify = true;
     }
-
-    if (needsNotify) {
-      notifyListeners();
-    }
+    if (needsNotify) notifyListeners();
   }
 
-  /// Chamado quando um ChatBottomSheet é fechado.
   void chatSheetClosed() {
-    // Não precisa do travelId aqui, pois só pode haver um aberto.
     if (_openedChatSheetId != null) {
       debugPrint(
           '[UnreadMessagesProvider] ChatSheet fechado (era para #$_openedChatSheetId)');
       _openedChatSheetId = null;
-      // Não alteramos _focusedTripPageId aqui, pois o usuário ainda está na TripPage.
-      // userLeftTripPage() cuidará de limpar _focusedTripPageId.
+      notifyListeners();
+    }
+  }
+
+  void userEnteredTripPage(int travelId) {
+    bool changed = false;
+    if (_focusedTripPageId != travelId) {
+      _focusedTripPageId = travelId;
+      changed = true;
+    }
+    if (_openedChatSheetId != null && _openedChatSheetId != travelId) {
+      _openedChatSheetId = null;
+      changed = true;
+    }
+    if (changed) {
+      debugPrint(
+          '[UnreadMessagesProvider] Usuário focou na TripPage #$_focusedTripPageId. ChatSheet aberto: $_openedChatSheetId');
+      notifyListeners();
+    }
+  }
+
+  void userLeftTripPage() {
+    bool changed = false;
+    if (_focusedTripPageId != null) {
+      debugPrint(
+          '[UnreadMessagesProvider] Usuário saiu da TripPage (era #$_focusedTripPageId)');
+      _focusedTripPageId = null;
+      changed = true;
+    }
+    if (_openedChatSheetId != null) {
+      _openedChatSheetId = null;
+      changed = true;
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  Future<void> clearUnreadCount(int travelId) async {
+  if (_unreadCounts.containsKey(travelId) && _unreadCounts[travelId]! > 0) {
+    _unreadCounts[travelId] = 0; // primeiro zera local
+    await markNotificationsAsReadForTravel(travelId); // espera atualizar Hive
+    notifyListeners(); // só depois notifica
+    debugPrint('[UnreadMessagesProvider] Contagem zerada para #$travelId via clearUnreadCount.');
+  }
+}
+
+  void clearAllUnreadCounts() {
+    if (_unreadCounts.isNotEmpty) {
+      _unreadCounts = {};
+      debugPrint('[UnreadMessagesProvider] Todas as contagens zeradas.');
       notifyListeners();
     }
   }

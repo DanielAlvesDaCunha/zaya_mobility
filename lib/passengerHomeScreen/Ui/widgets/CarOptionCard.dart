@@ -16,9 +16,9 @@ class CarOptionsList extends StatelessWidget {
   Widget build(BuildContext context) {
     final carOptions = [
       {'name': 'SytMob', 'description': '4 lugares', 'icon': Icons.directions_car},
-      {'name': 'SytLux', 'description': 'Luxo', 'icon': Icons.car_rental},
+      {'name': 'SytComf', 'description': 'Luxo', 'icon': Icons.car_rental},
       {
-        'name': 'SytComf',
+        'name': 'SytLux',
         'description': 'Confortáveis',
         'icon': Icons.event_seat
       },

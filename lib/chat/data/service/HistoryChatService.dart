@@ -2,26 +2,24 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
-import 'package:syt/chat/data/models/ChatModel.dart';
+import 'package:syt/chat/data/models/ChatModel.dart'; // Seu ChatMessage
 import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 
 class ChatHistoryService {
-  /// Recupera o token de acesso atual do usuário
+  // Obtém token JWT para autorização nas requisições
   static Future<String?> _getAccessToken() async {
     final token = await TokenService.getToken();
     if (token == null) {
-      debugPrint("Token não encontrado, usuário não autenticado!");
+      debugPrint("[ChatHistoryService] Token não encontrado, usuário não autenticado!");
     }
     return token;
   }
 
-  /// Busca o histórico de mensagens de um travelId
+  /// Busca o histórico de mensagens para uma viagem específica.
   static Future<List<ChatMessage>> fetchHistory(int travelId) async {
-    final url = Uri.parse(
-      '${UrlGlobal.baseUrl}/travels/get_chat_history/$travelId/',
-    );
-    debugPrint("GET histórico de chat em $url");
+    final url = Uri.parse('${UrlGlobal.baseUrl}/travels/get_chat_history/$travelId/');
+    debugPrint("[ChatHistoryService] GET histórico de chat em $url");
 
     final token = await _getAccessToken();
     if (token == null) {
@@ -37,47 +35,65 @@ class ChatHistoryService {
     );
 
     if (response.statusCode != 200) {
-      debugPrint(
-        "Falha ao buscar histórico: ${response.statusCode} ${response.body}",
-      );
-      throw Exception(
-        "Erro ao buscar histórico de chat: ${response.statusCode}",
-      );
+      debugPrint("[ChatHistoryService] Falha ao buscar histórico: ${response.statusCode} ${response.body}");
+      throw Exception("Erro ao buscar histórico de chat: ${response.statusCode}");
     }
 
-    // Decodifica o JSON genérico
     final dynamic decoded = jsonDecode(response.body);
-
-    // Extrai corretamente a lista vindo em "chat_history"
     List<dynamic> data;
+
     if (decoded is List) {
       data = decoded;
     } else if (decoded is Map<String, dynamic> &&
+        decoded.containsKey('chat_history') &&
         decoded['chat_history'] is List) {
       data = decoded['chat_history'] as List<dynamic>;
     } else {
-      throw Exception('Formato de JSON inesperado: $decoded');
+      debugPrint('[ChatHistoryService] Formato JSON inesperado ou chave "chat_history" ausente: $decoded');
+      return [];
     }
 
-    // Pega o e-mail do usuário logado
+    // Obter e-mail do usuário atual para diferenciar mensagens
     final prefs = await SharedPreferences.getInstance();
     final currentEmail = prefs.getString('user_email') ?? '';
+    if (currentEmail.isEmpty) {
+      debugPrint("[ChatHistoryService] AVISO: user_email não encontrado em SharedPreferences.");
+    }
 
-    debugPrint("Histórico recebido: ${data.length} mensagens.");
+    debugPrint("[ChatHistoryService] Histórico recebido: ${data.length} mensagens.");
 
-    // Mapeia para ChatMessage
-    return data.map((item) {
-      final msg = item as Map<String, dynamic>;
-      final sender = msg['user'] as String? ?? '';
+    List<ChatMessage> messages = [];
+    for (var item in data) {
+      if (item is! Map<String, dynamic>) {
+        debugPrint("[ChatHistoryService] Item do histórico não é Map<String, dynamic>: $item. Ignorando.");
+        continue;
+      }
+      final sender = item['user'] as String? ?? '';
 
-      return ChatMessage(
-        text: msg['message']     as String? ?? '',
-        // agora usamos o email para decidir:
-        isDriver: sender == currentEmail,
-        timestamp: msg['timestamp'] != null
-            ? DateTime.parse(msg['timestamp'] as String)
-            : null,
-      );
-    }).toList();
+      // Parse do timestamp com fallback
+      DateTime messageTimestamp;
+      final timestampString = item['timestamp'] as String?;
+      if (timestampString != null && timestampString.isNotEmpty) {
+        try {
+          messageTimestamp = DateTime.parse(timestampString);
+        } catch (e) {
+          debugPrint("[ChatHistoryService] Erro parseando timestamp '$timestampString': $e. Usando Epoch.");
+          messageTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
+        }
+      } else {
+        debugPrint("[ChatHistoryService] Timestamp nulo ou vazio na mensagem: $item. Usando Epoch.");
+        messageTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
+      }
+
+      messages.add(ChatMessage(
+        text: item['message'] as String? ?? '',
+        isDriver: sender.isNotEmpty && sender.toLowerCase() == currentEmail.toLowerCase(),
+        senderId: sender,
+        timestamp: messageTimestamp,
+      ));
+    }
+
+    debugPrint("[ChatHistoryService] Histórico convertido para ${messages.length} mensagens.");
+    return messages;
   }
 }

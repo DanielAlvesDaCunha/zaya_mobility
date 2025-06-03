@@ -2,7 +2,7 @@ import 'dart:convert' as convert;                            // ★ use alias
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:syt/enterScreen/data/service/TokenService.dart';
+import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 
 class FavoriteAddressService {

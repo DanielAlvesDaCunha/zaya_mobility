@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:syt/chat/Ui/Chat.dart';
-import 'package:syt/chat/data/provider/ChatProvider.dart';
+import 'package:syt/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/historyTrips/Ui/widgets/TravelCard.dart';
 
 class TravelHelpScreen extends StatelessWidget {

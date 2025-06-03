@@ -5,7 +5,7 @@ import 'package:google_maps_flutter_platform_interface/src/types/location.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syt/drawer/data/service/AuthService.dart';
-import 'package:syt/enterScreen/data/service/TokenService.dart';
+import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 
 class DriverService {

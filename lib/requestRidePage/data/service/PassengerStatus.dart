@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
-import 'package:syt/enterScreen/data/service/TokenService.dart';
 
 class PassengerStatusService {
   /// Obter token JWT válido

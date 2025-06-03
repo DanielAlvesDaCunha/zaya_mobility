@@ -105,7 +105,7 @@ class _ReviewPageState extends State<ReviewPage> {
     } else {
       setState(() {
         _isSubmitting = false;
-        _statusMsg = 'Não foi possível enviar a avaliação.';
+        _statusMsg = 'Por favor, adicione um comentário ou selecione tags.';
         _statusColor = Colors.red;
       });
     }

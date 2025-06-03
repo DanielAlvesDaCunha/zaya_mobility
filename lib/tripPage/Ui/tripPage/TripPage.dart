@@ -13,8 +13,8 @@ import 'package:geocoding/geocoding.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:syt/chat/Ui/Chat.dart';
-import 'package:syt/chat/data/provider/ChatProvider.dart';
-import 'package:syt/chat/data/service/ChatService.dart';
+import 'package:syt/chat/data/provider/trip_chat_provider.dart';
+import 'package:syt/chat/data/service/trip_chat_service.dart';
 import 'package:syt/drawer/data/service/icon/photo_aws_manager.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/data/service/PassengerService.dart';
@@ -133,7 +133,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     }
     _travelId = widget.travelId;
     if (_travelId != null) {
-      ChatService.travelId = _travelId!;
+      TripChatManager.travelId = _travelId!;
       Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
     }
   }
@@ -437,7 +437,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           if (idFromPassenger != null) {
             setState(() {
               _travelId = idFromPassenger as int;
-              ChatService.travelId = _travelId!;
+              TripChatManager.travelId = _travelId!;
             });
             // inicia o chat agora que temos ID
             Provider.of<ChatProvider>(context, listen: false).init(_travelId!);

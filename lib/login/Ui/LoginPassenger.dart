@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:syt/enterScreen/data/service/TokenService.dart';
 import 'package:syt/forgetPassword/Ui/ForgetPassword.dart';
 import 'package:syt/login/data/service/LoginService.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
 import 'package:syt/register/Ui/RegisterPassanger.dart';
+import 'package:syt/universalServices/TokenService.dart';
 
 class LoginPassenger extends StatefulWidget {
   const LoginPassenger({super.key});

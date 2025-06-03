@@ -2,10 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:syt/enterScreen/data/service/TokenService.dart';
 import 'package:syt/login/Ui/LoginPassenger.dart';
 import 'package:syt/enterScreen/data/service/LocationProvider.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
+import 'package:syt/universalServices/TokenService.dart';
 
 class EnterScreen extends StatefulWidget {
   const EnterScreen({super.key});

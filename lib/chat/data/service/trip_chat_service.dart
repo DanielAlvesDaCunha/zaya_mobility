@@ -5,7 +5,7 @@ import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:syt/universalServices/TokenService.dart';
 
-class ChatService {
+class TripChatManager {
   static const _host = 'empresas.syt.pt';
 
   /// id da viagem que a tela quer usar *antes* de chamar `connect()`

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:syt/enterScreen/data/service/TokenService.dart';
 import 'package:syt/enterScreen/data/service/LocationProvider.dart';
+import 'package:syt/universalServices/TokenService.dart';
 
 class AppInitializationProvider extends ChangeNotifier {
   bool _isInitialized = false;

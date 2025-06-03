@@ -5,9 +5,9 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:syt/drawer/data/service/AuthService.dart';
+import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 // IMPORTANTE: se for usar TokenService daqui em diante
-import 'package:syt/enterScreen/data/service/TokenService.dart';
 
 class PassengerService {
   /// Obter token de acesso atual

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:syt/chat/data/Models/ChatModel.dart';
-import 'package:syt/chat/data/provider/ChatProvider.dart';
+import 'package:syt/chat/data/models/ChatModel.dart';
+import 'package:syt/chat/data/provider/trip_chat_provider.dart';
 
 class ChatBottomSheet extends StatefulWidget {
   final ScrollController scrollController;
