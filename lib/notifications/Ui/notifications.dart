@@ -12,7 +12,7 @@ class NotificationService {
     // Configurações de inicialização para Android
     const AndroidInitializationSettings androidInitializationSettings =
         AndroidInitializationSettings(
-            'ic_syt'); // Nome do seu ícone em drawable
+            'ic_launcher'); // Nome do seu ícone em drawable
 
     // Configurações de inicialização para iOS
     const DarwinInitializationSettings darwinInitializationSettings =
