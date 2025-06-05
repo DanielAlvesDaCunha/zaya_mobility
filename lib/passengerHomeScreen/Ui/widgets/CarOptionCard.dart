@@ -18,19 +18,20 @@ class CarOptionsList extends StatelessWidget {
       {'name': 'SytMob', 'description': '4 lugares', 'icon': Icons.directions_car},
       {'name': 'SytComf', 'description': 'Luxo', 'icon': Icons.car_rental},
       {
-        'name': 'SytLux',
-        'description': 'Confortáveis',
-        'icon': Icons.event_seat
+        'name': 'SytPlus',
+        'description': '7 lugares',
+        'icon': Icons.airline_seat_recline_extra
       },
+      
       {
         'name': 'SytGreen',
         'description': 'Elétricos',
         'icon': Icons.electric_car
       },
       {
-        'name': 'SytPlus',
-        'description': '7 lugares',
-        'icon': Icons.airline_seat_recline_extra
+        'name': 'SytLux',
+        'description': 'Confortáveis',
+        'icon': Icons.event_seat
       },
     ];
 

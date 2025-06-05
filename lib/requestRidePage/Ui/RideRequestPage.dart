@@ -6,6 +6,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:syt/main.dart';
+import 'package:syt/requestRidePage/Ui/popUp/PopUpSaldo.dart';
 import 'package:syt/requestRidePage/Ui/popUpConfirm/ConfirmPopUp.dart';
 import 'package:syt/requestRidePage/Ui/widgets/currentStep/CurrentStep.dart';
 import 'package:syt/requestRidePage/Ui/widgets/driver/MotoristasSheet.dart';
@@ -96,6 +97,7 @@ class _RideRequestPageState extends State<RideRequestPage>
             setState(() => currentStep = 2);
             _exibirMotoristasProximos(drivers);
           },
+          onError: (err) {},
         );
       } else {
         debugPrint(
@@ -354,9 +356,13 @@ class _RideRequestPageState extends State<RideRequestPage>
           // NÃO fecha a folha: continua buscando
         },
         onDisconnectRide: () async {
-          _rideSearchActive = false; // ← ADICIONE
-          if (!mounted) return;
-          Navigator.pop(context, 'internal'); // fecha folha
+          /// ① limpa tudo (flags, timers, PRM)
+          await _disconnectRide(); // <-- já seta isRequestingRide = false
+
+          /// ② fecha a folha, caso ainda esteja aberta
+          if (mounted && Navigator.canPop(context)) {
+            Navigator.of(context).pop('internal');
+          }
         },
       );
     } finally {
@@ -399,6 +405,29 @@ class _RideRequestPageState extends State<RideRequestPage>
         ),
       ),
       (route) => false,
+    );
+  }
+
+  Future<void> _handleNoBalance() async {
+    // 1) Esconde overlay/bottom-sheet zerando flags
+    setState(() {
+      isRequestingRide = false;
+      isWaitingDriverAcceptance = false;
+      currentStep = 1;
+    });
+
+    // 2) Mostra alerta global
+    await PopupHelper.showPaymentAlert(
+      context: context,
+      title: 'Atenção',
+      message: 'Sem saldo suficiente para solicitar a corrida.',
+      onGoToPayment: () {
+        // Se o PopupHelper já faz pushNamed('/paymentScreen'), deixe vazio
+        // Caso precise de algo extra depois de navegar, coloque aqui.
+      },
+      onCancel: () {
+        // Se quiser acionar limpeza extra
+      },
     );
   }
 
@@ -601,7 +630,6 @@ class _RideRequestPageState extends State<RideRequestPage>
 
                                 currentStep = 1;
                               });
-
                               _prm.startSearching(
                                 origin: provider.originPosition!,
                                 destination: provider.destinationPosition!,
@@ -618,6 +646,13 @@ class _RideRequestPageState extends State<RideRequestPage>
 
                                   setState(() => currentStep = 2);
                                   _exibirMotoristasProximos(drivers);
+                                },
+                                onError: (err) {
+                                  if (err.code == 'INSUFFICIENT_BALANCE') {
+                                    _handleNoBalance(); // 👈 chama popup/limpeza
+                                  } else {
+                                    // trate outros erros
+                                  }
                                 },
                               );
                             }

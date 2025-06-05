@@ -7,12 +7,12 @@ class TravelCard extends StatelessWidget {
   final String dateTime;
   final String origin;
   final String destination;
-  final String price;        // ex.: "3.82"
-  final String status;       // ex.: "Viagem finalizada"
+  final String price; // ex.: "3.82"
+  final String status; // ex.: "Viagem finalizada"
   final String endDate;
-  final String category;     // ex.: "SytPlus"
-  final String local;        // "lat,lon"
-  final int unreadMessages;  // contador de mensagens não-lidas
+  final String category; // ex.: "SytPlus"
+  final String local; // "lat,lon"
+  final int unreadMessages; // contador de mensagens não-lidas
 
   const TravelCard({
     Key? key,
@@ -30,34 +30,41 @@ class TravelCard extends StatelessWidget {
 
   /*───────────────── mapa de cores ─────────────────*/
   static final Map<String, Color> _statusColors = {
-    'viagem finalizada'        : Colors.green,
-    'cancelada pelo motorista' : Colors.red.shade700,
+    'viagem finalizada': Colors.green,
+    'cancelada pelo motorista': Colors.red.shade700,
     'cancelada pelo passageiro': Colors.red.shade400,
-    'viagem requisitada'       : Colors.amber,
-    'viagem aceita'            : Colors.indigo,
-    'viagem em progresso'      : Colors.blue,
-    'viagem recusada'          : Colors.orange.shade700,
+    'viagem requisitada': Colors.amber,
+    'viagem aceita': Colors.indigo,
+    'viagem em progresso': Colors.blue,
+    'viagem recusada': Colors.orange.shade700,
+  };
+  static const Map<String, Color> _categoryColors = {
+    'SytMob': Colors.lightBlue,
+    'SytComf': Colors.blue,
+    'SytPlus': Colors.purple,
+    'SytGreen': Colors.green,
+    'SytLux': Color.fromARGB(255, 91, 76, 175),
   };
 
   @override
   Widget build(BuildContext context) {
-    final size  = MediaQuery.of(context).size;
-    final wGap  = size.width  * 0.02;
-    final hGap  = size.height * 0.015;
+    final size = MediaQuery.of(context).size;
+    final wGap = size.width * 0.02;
+    final hGap = size.height * 0.015;
 
     /*──────────── formatação de preço ────────────*/
-    final currency        = NumberFormat.simpleCurrency(locale: 'pt_PT');
-    final parsedPrice     = double.tryParse(price.replaceAll(',', '.')) ?? 0.0;
-    final formattedPrice  = currency.format(parsedPrice);
+    final currency = NumberFormat.simpleCurrency(locale: 'pt_PT');
+    final parsedPrice = double.tryParse(price.replaceAll(',', '.')) ?? 0.0;
+    final formattedPrice = currency.format(parsedPrice);
 
     /*──────────── seleção de cores ───────────────*/
-    final bulletColor = _statusColors[category.toLowerCase()] ?? Colors.orange;
+    final bulletColor = _categoryColors[category] ?? Colors.orange;
     final statusColor = _statusColors[status.toLowerCase()] ?? Colors.grey;
 
     /*──────────── endereço a partir de lat/lon ───*/
     final parts = local.split(',');
-    final lat   = double.tryParse(parts[0]) ?? 0.0;
-    final lon   = double.tryParse(parts[1]) ?? 0.0;
+    final lat = double.tryParse(parts[0]) ?? 0.0;
+    final lon = double.tryParse(parts[1]) ?? 0.0;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -121,7 +128,6 @@ class TravelCard extends StatelessWidget {
                   ),
                 ],
               ),
-
               SizedBox(height: hGap),
 
               /*──────── início + valor ─────────*/
@@ -146,7 +152,6 @@ class TravelCard extends StatelessWidget {
                   ),
                 ],
               ),
-
               SizedBox(height: hGap / 2),
 
               /*──────── fim + status ───────────*/
@@ -174,7 +179,6 @@ class TravelCard extends StatelessWidget {
                   ),
                 ],
               ),
-
               SizedBox(height: hGap),
 
               /*──────── origem ─────────────────*/
@@ -198,7 +202,6 @@ class TravelCard extends StatelessWidget {
                   ),
                 ],
               ),
-
               SizedBox(height: hGap / 2),
 
               /*──────── destino ────────────────*/
@@ -222,7 +225,6 @@ class TravelCard extends StatelessWidget {
                   ),
                 ],
               ),
-
               SizedBox(height: hGap / 2),
 
               /*──────── endereço convertido ────*/
@@ -241,8 +243,8 @@ class TravelCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           address,
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.grey),
+                          style:
+                              const TextStyle(fontSize: 12, color: Colors.grey),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

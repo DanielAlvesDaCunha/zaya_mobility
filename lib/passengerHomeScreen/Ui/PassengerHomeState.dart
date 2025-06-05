@@ -531,7 +531,7 @@ void initState() {
       return null;
     }
 
-    final apiKey = dotenv.env['APITOMTOM'] ?? '';
+    final apiKey = dotenv.env['TOMTOM_API_KEY'] ?? '';
     if (apiKey.isEmpty) {
       debugPrint("Chave TomTom ausente.");
       return null;

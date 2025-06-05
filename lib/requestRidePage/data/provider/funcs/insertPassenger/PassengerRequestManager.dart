@@ -49,7 +49,7 @@ class PassengerRequestManager {
     required LatLng destination,
     required String vehicleCategory,
     int maxDrivers = 3,
-    required DriversCallback onDriversFound,
+    required DriversCallback onDriversFound, required Null Function(dynamic err) onError,
   }) async {
     _resetCancelFlag();
 

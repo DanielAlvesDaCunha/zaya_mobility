@@ -3,7 +3,7 @@ import 'package:flutter/material.dart'; // Para o GlobalKey
 
 // Global Key para navegação (se necessário ao tocar na notificação)
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
-
+  
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
@@ -11,13 +11,15 @@ class NotificationService {
   static Future<void> initialize() async {
     // Configurações de inicialização para Android
     const AndroidInitializationSettings androidInitializationSettings =
-        AndroidInitializationSettings('ic_syt'); // Nome do seu ícone em drawable
+        AndroidInitializationSettings(
+            'ic_syt'); // Nome do seu ícone em drawable
 
     // Configurações de inicialização para iOS
     const DarwinInitializationSettings darwinInitializationSettings =
         DarwinInitializationSettings(
       requestAlertPermission: true, // Solicita permissão de alerta
-      requestBadgePermission: true, // Solicita permissão de badge (bolinha vermelha no ícone do app)
+      requestBadgePermission:
+          true, // Solicita permissão de badge (bolinha vermelha no ícone do app)
       requestSoundPermission: true, // Solicita permissão de som
       // onDidReceiveLocalNotification: onDidReceiveLocalNotification, // Callback para iOS < 10
     );
@@ -42,19 +44,22 @@ class NotificationService {
     final AndroidFlutterLocalNotificationsPlugin? androidImplementation =
         _notificationsPlugin.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
-    await androidImplementation?.requestNotificationsPermission(); // Para Android 13+
-     // Para versões anteriores (Android 12 e abaixo), você pode precisar de androidImplementation?.requestPermission();
+    await androidImplementation
+        ?.requestNotificationsPermission(); // Para Android 13+
+    // Para versões anteriores (Android 12 e abaixo), você pode precisar de androidImplementation?.requestPermission();
   }
 
   // Callback para quando uma notificação é recebida enquanto o app está em foreground no iOS < 10
   static void onDidReceiveLocalNotification(
       int id, String? title, String? body, String? payload) async {
     // Pode exibir um diálogo ou fazer algo se necessário
-    debugPrint('onDidReceiveLocalNotification: id ($id), title ($title), body ($body), payload ($payload)');
+    debugPrint(
+        'onDidReceiveLocalNotification: id ($id), title ($title), body ($body), payload ($payload)');
   }
 
   // Callback para quando o usuário toca na notificação (app em foreground/background)
-  static void onDidReceiveNotificationResponse(NotificationResponse notificationResponse) async {
+  static void onDidReceiveNotificationResponse(
+      NotificationResponse notificationResponse) async {
     final String? payload = notificationResponse.payload;
     debugPrint('notification payload: $payload');
     if (payload != null) {
@@ -69,9 +74,11 @@ class NotificationService {
 
   // Callback para quando o usuário toca na notificação (app terminado)
   @pragma('vm:entry-point')
-  static void notificationTapBackground(NotificationResponse notificationResponse) {
+  static void notificationTapBackground(
+      NotificationResponse notificationResponse) {
     // Lógica similar ao onDidReceiveNotificationResponse, mas este é um isolate separado.
-    debugPrint('notificationTapBackground payload: ${notificationResponse.payload}');
+    debugPrint(
+        'notificationTapBackground payload: ${notificationResponse.payload}');
     // A navegação direta é mais complexa aqui. Geralmente, você armazena o payload
     // e lida com ele quando o app é totalmente iniciado.
   }
@@ -81,23 +88,28 @@ class NotificationService {
     required int id, // ID único para cada notificação (ex: travel_id)
     required String title,
     required String body,
-    String? payload, // Dados para passar quando a notificação é tocada (ex: JSON com travel_id)
+    String?
+        payload, // Dados para passar quando a notificação é tocada (ex: JSON com travel_id)
     String? channelId, // Para Android
     String? channelName, // Para Android
     String? channelDescription, // Para Android
     String? soundFileName, // Nome do arquivo de som (sem extensão) em res/raw
-    String? threadIdentifier, // Para agrupar notificações no iOS (ex: travel_id.toString())
+    String?
+        threadIdentifier, // Para agrupar notificações no iOS (ex: travel_id.toString())
   }) async {
     // Configurações específicas para Android
     final AndroidNotificationDetails androidNotificationDetails =
         AndroidNotificationDetails(
       channelId ?? 'chat_messages', // ID do canal
       channelName ?? 'Mensagens de Chat', // Nome do canal
-      channelDescription: channelDescription ?? 'Notificações para novas mensagens de chat.',
+      channelDescription:
+          channelDescription ?? 'Notificações para novas mensagens de chat.',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
-      sound: soundFileName != null ? RawResourceAndroidNotificationSound(soundFileName) : null,
+      sound: soundFileName != null
+          ? RawResourceAndroidNotificationSound(soundFileName)
+          : null,
       // groupKey: 'com.syt.driver.CHAT_GROUP_KEY', // Para agrupar notificações no Android
       // tag: threadIdentifier, // Para atualizar notificações específicas no Android
       // onlyAlertOnce: true, // Só alerta na primeira vez para este tag/id
@@ -109,7 +121,9 @@ class NotificationService {
       presentAlert: true,
       presentBadge: true, // Atualiza o badge do app
       presentSound: true,
-      sound: soundFileName != null ? '$soundFileName.caf' : null, // iOS usa .caf, .aiff, .wav
+      sound: soundFileName != null
+          ? '$soundFileName.caf'
+          : null, // iOS usa .caf, .aiff, .wav
       threadIdentifier: threadIdentifier, // Agrupa notificações no iOS
       // badgeNumber: 1, // Defina o número do badge (precisa de lógica para incrementar/resetar)
     );
@@ -139,12 +153,17 @@ class NotificationService {
     //   _notificationsPlugin.show( /* uma notificação com badgeNumber atualizado ou apenas atualizar via API nativa */);
     // } else if (Platform.isAndroid) {
     //   if (await FlutterAppBadger.isAppBadgeSupported()) {
-    //     FlutterAppBadger.updateBadgeCount(count);
+    //     FlutterAppBadger.updateBadgeCount(
+
     //   }
     // }
   }
 
   static Future<void> cancelNotification(int id) async {
     await _notificationsPlugin.cancel(id);
+  }
+
+  static Future<void> cancelAllNotifications() async {
+    await _notificationsPlugin.cancelAll();
   }
 }

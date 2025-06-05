@@ -8,6 +8,7 @@ import 'package:syt/universalWidgets/GradientButtonLess.dart';
 
 typedef DriverRefusedCallback = void Function();
 typedef TripAcceptedCallback = void Function(Map<String, dynamic> resp);
+typedef DialogActionCallback = void Function(BuildContext dialogCtx);
 
 class MotoristasProximosSheet extends StatefulWidget {
   const MotoristasProximosSheet({
@@ -214,8 +215,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                   });
                   needsToBlock = true;
                 } else {
-                  // Se o estado de recusa já foi limpo por outra ação,
-                  // ainda precisamos considerar bloquear o motorista que recusou originalmente.
+
                   needsToBlock = true;
                 }
 
@@ -262,21 +262,16 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
   Future<void> _showSaldoPopup(BuildContext ctx) async {
     if (_isSaldoPopupOpen || !mounted) return;
     _isSaldoPopupOpen = true;
+
     await PopupHelper.showPaymentAlert(
-        context: ctx,
-        title: 'Atenção',
-        message:
-            'Ocorreu um problema ao processar a solicitação. Tente novamente.',
-        onGoToPayment: () {
-          if (Navigator.canPop(ctx)) Navigator.pop(ctx);
-        },
-        onCancel: () {
-          if (Navigator.canPop(ctx)) Navigator.pop(ctx);
-          widget.onDriverRefused();
-        });
-    if (mounted) {
-      _isSaldoPopupOpen = false;
-    }
+      context: context,
+      title: 'Atenção',
+      message: 'Sem saldo suficiente para solicitar a corrida.',
+      onGoToPayment: () => Navigator.of(ctx, rootNavigator: true).pop(),
+      onCancel: () => Navigator.of(ctx, rootNavigator: true).pop(),
+    );
+
+    if (mounted) _isSaldoPopupOpen = false;
   }
 
   @override
@@ -374,8 +369,8 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                     return CircleAvatar(
                         backgroundColor: const Color.fromARGB(0, 0, 0, 0),
                         child: CircleAvatar(
-                          backgroundColor:
-                              const Color.fromARGB(0, 96, 125, 139), // cor de fundo visível
+                          backgroundColor: const Color.fromARGB(
+                              0, 96, 125, 139), // cor de fundo visível
                           radius: size.width * 0.12,
                           backgroundImage: driverPhoto,
                           child: driverPhoto == null

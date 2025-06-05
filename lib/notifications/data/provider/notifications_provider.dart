@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
 
@@ -10,6 +11,7 @@ class PassengerUnreadMessagesProvider with ChangeNotifier {
   Map<int, int> get unreadCounts => Map.unmodifiable(_unreadCounts);
   int? get focusedTripPageId => _focusedTripPageId;
   int? get openedChatSheetId => _openedChatSheetId;
+    static final _plugin = FlutterLocalNotificationsPlugin();
 
   int getUnreadCountForTravel(int travelId) {
     return _unreadCounts[travelId] ?? 0;
@@ -162,6 +164,15 @@ class PassengerUnreadMessagesProvider with ChangeNotifier {
           '[UnreadMessagesProvider] ChatSheet fechado (era para #$_openedChatSheetId)');
       _openedChatSheetId = null;
       notifyListeners();
+    }
+  }
+
+  static Future<void> cancelAllNotifications() async {
+    try {
+      await _plugin.cancelAll();
+      debugPrint('[NotificationService] Todas as notificações canceladas.');
+    } catch (e) {
+      debugPrint('[NotificationService] Erro ao cancelar notificações: $e');
     }
   }
 
