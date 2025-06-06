@@ -151,6 +151,9 @@ class PassengerChatManager {
     }
   }
 
+
+
+
   static Stream<String> streamFor(int travelId) {
     final entry = _entries[travelId];
     if (entry == null) throw StateError('Chat não aberto para $travelId');

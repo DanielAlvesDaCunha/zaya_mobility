@@ -3,7 +3,7 @@ import 'package:flutter/material.dart'; // Para o GlobalKey
 
 // Global Key para navegação (se necessário ao tocar na notificação)
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
-  
+
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
