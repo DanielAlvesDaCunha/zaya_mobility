@@ -58,6 +58,14 @@ class _LoginPassengerState extends State<LoginPassenger> {
       );
 
       if (result['success'] == true) {
+        // ← 1) Salva tokens de forma segura (flutter_secure_storage dentro do TokenService)
+        await TokenService.saveTokens(
+          result['access'] as String,
+          result['refresh'] as String,
+        );
+
+        // ← 2) Agenda o primeiro refresh em 5 minutos
+        TokenService.scheduleInitialRefresh();
         // Só entra aqui se vier success=true e tokens válidos
         Navigator.pushReplacement(
           context,

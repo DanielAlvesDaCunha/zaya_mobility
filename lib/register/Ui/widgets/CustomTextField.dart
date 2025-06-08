@@ -39,7 +39,6 @@ class CustomTextField extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(height: 4),
           TextField(
             controller: controller,
             obscureText: obscureText,

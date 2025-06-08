@@ -28,7 +28,7 @@ class GenderDropdown extends StatelessWidget {
         Text(
           "Gênero",
           style: TextStyle(
-            color: hasError ? Colors.red : Colors.black,
+            color:  Colors.black,
             fontSize: 14,
             fontWeight: FontWeight.bold,
           ),
@@ -44,17 +44,17 @@ class GenderDropdown extends StatelessWidget {
           decoration: InputDecoration(
             border: OutlineInputBorder(
               borderSide: BorderSide(
-                color: hasError ? Colors.red : Colors.grey,
+                color: Colors.grey,
               ),
             ),
             enabledBorder: OutlineInputBorder(
               borderSide: BorderSide(
-                color: hasError ? Colors.red : Colors.grey,
+                color:  Colors.grey,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderSide: BorderSide(
-                color: hasError ? Colors.red : Colors.blue,
+                color:  Colors.blue,
               ),
             ),
           ),
@@ -69,11 +69,7 @@ class GenderDropdown extends StatelessWidget {
             onChanged(newValue);
           },
         ),
-        if (hasError)
-          const Text(
-            "Campo obrigatório",
-            style: TextStyle(color: Colors.red, fontSize: 12),
-          ),
+        
       ],
     );
   }
