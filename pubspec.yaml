@@ -37,7 +37,7 @@ dependencies:
   hive_ce_generator: 1.8.1
   flutter_local_notifications: ^19.2.1
   cupertino_icons: ^1.0.8
-
+  sim_card_info: ^1.0.2
 flutter_native_splash:
   color: "#0a488c"
   image: assets/app/splash.png

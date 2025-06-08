@@ -18,7 +18,7 @@ class CustomTextField extends StatelessWidget {
     this.errorMessage,
     this.obscureText = false,
     this.onChanged,
-    this.inputFormatters,
+    this.inputFormatters, TextButton? suffix,
   }) : super(key: key);
 
   @override
