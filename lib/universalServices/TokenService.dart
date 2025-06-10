@@ -1,204 +1,138 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // ← substituído
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // Armazenamento seguro
 import 'package:syt/main.dart';
-import 'package:syt/utils/base_url.dart';           // Para navigatorKey
+import 'package:syt/utils/base_url.dart';
 
 class TokenService {
   static final Dio dio = Dio();
-  static Timer? _refreshTimer;            // ← mantido
-  static const _secureStorage = FlutterSecureStorage(); // ← adicionada
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static Future<String?>? _refreshFuture;
 
-  /// Obtém o access token salvo no secure storage e verifica sua validade.
+  /// Recupera o e-mail guardado (ou null se não houver)
+  static Future<String?> getLoggedInUserEmail() async {
+    final email = await _secureStorage.read(key: 'user_email');
+    debugPrint('[TokenService] getLoggedInUserEmail: $email');
+    return email;
+  }
+
+  /// Retorna o access token armazenado (se ainda válido em termos de expiração),
+  /// ou tenta renová‐lo via refresh. Se não conseguir, retorna null.
   static Future<String?> getToken() async {
+    // Se já há um refresh em andamento, aguarda e retorna o token resultante
+    if (_refreshFuture != null) {
+      await _refreshFuture;
+      return _secureStorage.read(key: 'access_token');
+    }
+
     String? accessToken = await _secureStorage.read(key: 'access_token');
-    debugPrint('[TokenService] getToken: access token inicial: $accessToken');
+    debugPrint('[TokenService] getToken: access armazenado => \$accessToken');
 
-    if (accessToken == null || await isTokenExpired(accessToken)) {
-      debugPrint('[TokenService] getToken: token nulo/expirado → refresh...');
-      accessToken = await refreshAccessToken();
+    if (accessToken == null || await isTokenNearExpiry(accessToken)) {
+      debugPrint(
+          '[TokenService] getToken: token nulo ou perto de expirar. Iniciando refresh...');
+      _refreshFuture = (() async {
+        final newToken = await refreshAccessToken();
+        return newToken;
+      })()
+          .whenComplete(() => _refreshFuture = null);
+
+      accessToken = await _refreshFuture;
+      if (accessToken == null) {
+        debugPrint(
+            '[TokenService] getToken: Falha ao renovar token. Nenhum disponível.');
+      } else {
+        debugPrint('[TokenService] getToken: Novo access obtido via refresh.');
+      }
+    } else {
+      debugPrint('[TokenService] getToken: access salvo ainda válido.');
     }
-
-    if (accessToken != null) {
-      // agenda futuros refreshes automáticos de acordo com o exp
-      _scheduleAutoRefresh(accessToken); // ← mantido
-    }
-
     return accessToken;
   }
 
-  /// Redireciona para a tela de login.
-  static void redirectToLogin() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      debugPrint('[TokenService] Redirecionando para a tela de login...');
-      navigatorKey.currentState
-          ?.pushNamedAndRemoveUntil('/login', (Route<dynamic> route) => false);
-    });
+  /// Verifica se o token está perto de expirar (menos de 2 minutos).
+  static Future<bool> isTokenNearExpiry(String token) async {
+    final payload = _decodePayload(token);
+    if (payload == null || payload['exp'] == null) return true;
+    final expiry =
+        DateTime.fromMillisecondsSinceEpoch((payload['exp'] as int) * 1000);
+    final isNear =
+        DateTime.now().isAfter(expiry.subtract(Duration(minutes: 2)));
+    if (isNear)
+      debugPrint(
+          '[TokenService] isTokenNearExpiry: token perto de expirar em \$expiry');
+    return isNear;
   }
 
-  /// Decodifica o payload de um token JWT.
   static Map<String, dynamic>? _decodePayload(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
-      final payload = jsonDecode(
-          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
-      return payload as Map<String, dynamic>;
-    } catch (e) {
-      debugPrint('[TokenService] _decodePayload: Erro ao decodificar payload: $e');
+      final payload = base64Url.normalize(parts[1]);
+      final decoded = utf8.decode(base64Url.decode(payload));
+      return jsonDecode(decoded) as Map<String, dynamic>;
+    } catch (_) {
       return null;
     }
   }
 
-  /// Verifica se o token está expirado ou perto de expirar (2 minutos).
-  static Future<bool> isTokenExpired(String token) async {
-    final payload = _decodePayload(token);
-    if (payload == null || payload['exp'] == null) return true;
-    final expiry = DateTime.fromMillisecondsSinceEpoch((payload['exp'] as int) * 1000);
-    return DateTime.now().isAfter(expiry.subtract(const Duration(minutes: 2)));
-  }
-
-  /// Atualiza o access token usando o refresh token.
+  /// Refresh do access + refresh token
   static Future<String?> refreshAccessToken() async {
-    final refreshToken = await _secureStorage.read(key: 'refresh_token');
-    if (refreshToken == null) return null;
+    final storedRefresh = await _secureStorage.read(key: 'refresh_token');
+    if (storedRefresh == null) return null;
 
-    debugPrint('[TokenService] refreshAccessToken: tentando renovar...');
     try {
       final response = await dio.post(
         '${UrlGlobal.baseUrl}/accounts/token/refresh/',
-        data: {'refresh': refreshToken},
+        data: {'refresh': storedRefresh},
         options: Options(headers: {'Content-Type': 'application/json'}),
       );
 
-      if (response.statusCode == 200) {
-        final data = response.data;
-        final newAccessToken = data['access'] as String;
-        final newRefreshToken = data['refresh'] as String? ?? refreshToken;
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data as Map<String, dynamic>;
+        final newAccess = data['access'] as String?;
+        final newRefresh = data['refresh'] as String?;
+        if (newAccess == null) return null;
 
-        await saveTokens(newAccessToken, newRefreshToken);
-        debugPrint('[TokenService] refreshAccessToken: renovado com sucesso');
-        return newAccessToken;
-      } else if (response.statusCode == 401) {
-        // refresh token inválido
-        await clearTokens();  // cancela timer
+        await saveTokens(newAccess, newRefresh ?? storedRefresh);
+        return newAccess;
+      }
+
+      if (response.statusCode == 401) {
+        await clearTokens();
         redirectToLogin();
       }
+      return null;
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
         await clearTokens();
         redirectToLogin();
       }
+      return null;
     }
-    return null;
   }
 
-  /// Salva os tokens no secure storage.
   static Future<void> saveTokens(
       String accessToken, String refreshToken) async {
     await _secureStorage.write(key: 'access_token', value: accessToken);
     await _secureStorage.write(key: 'refresh_token', value: refreshToken);
-    debugPrint('[TokenService] saveTokens: gravado no secure storage');
-
-    // agenda futuros refreshes
-    _scheduleAutoRefresh(accessToken);
+    debugPrint('[TokenService] saveTokens: Tokens gravados com sucesso.');
+    debugPrint(
+        '[TokenService] saveTokens: access_token = $accessToken, refresh_token = $refreshToken');
   }
 
-  /// Limpa tokens do secure storage.
   static Future<void> clearTokens() async {
-    _refreshTimer?.cancel();
     await _secureStorage.delete(key: 'access_token');
     await _secureStorage.delete(key: 'refresh_token');
     await _secureStorage.delete(key: 'user_email');
-    debugPrint('[TokenService] clearTokens: secure storage limpo');
+    debugPrint('[TokenService] clearTokens: dados removidos.');
   }
 
-  /// Obtém o email do usuário logado.
-  static Future<String?> getLoggedInUserEmail() async {
-    String? email = await _secureStorage.read(key: 'user_email');
-    debugPrint('[TokenService] getLoggedInUserEmail: $email');
-
-    if (email == null || email.isEmpty) {
-      final token = await getToken();
-      final payload = token != null ? _decodePayload(token) : null;
-      email = payload?['email'] as String? ?? payload?['user_email'] as String?;
-      if (email != null) {
-        await _secureStorage.write(key: 'user_email', value: email);
-        debugPrint('[TokenService] getLoggedInUserEmail: salvo no secure storage');
-      }
-    }
-    return (email?.isEmpty ?? true) ? null : email;
-  }
-
-  /// Agenda o primeiro refresh em 5 minutos.
-  static void scheduleInitialRefresh() {
-    _refreshTimer?.cancel();
-    _refreshTimer = Timer(const Duration(minutes: 5), () async {
-      debugPrint('[TokenService] scheduleInitialRefresh: disparando...');
-      final newToken = await refreshAccessToken();
-      if (newToken != null) _scheduleAutoRefresh(newToken);
+  static void redirectToLogin() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      navigatorKey.currentState
+          ?.pushNamedAndRemoveUntil('/login', (r) => false);
     });
-  }
-
-  /// Faz requisição autenticada, forçando retry em 401.
-  static Future<Response?> authorizedRequest(
-    String url, {
-    String method = 'GET',
-    Map<String, dynamic>? data,
-    Options? options,
-  }) async {
-    final token = await getToken();
-    if (token == null) {
-      redirectToLogin();
-      return null;
-    }
-
-    final requestOptions = (options ?? Options()).copyWith(
-      method: method,
-      headers: {
-        ...?options?.headers,
-        'Authorization': 'Bearer $token',
-        if (options?.contentType == null && data is Map)
-          'Content-Type': 'application/json',
-      },
-    );
-
-    try {
-      return await dio.request(url, data: data, options: requestOptions);
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        await _secureStorage.delete(key: 'access_token');
-        final newT = await refreshAccessToken();
-        if (newT != null) {
-          requestOptions.headers!['Authorization'] = 'Bearer $newT';
-          return await dio.request(url, data: data, options: requestOptions);
-        } else {
-          redirectToLogin();
-        }
-      }
-      return e.response;
-    }
-  }
-
-  /// Agenda futuros refreshes 2 min antes de expirar.
-  static void _scheduleAutoRefresh(String token) {
-    _refreshTimer?.cancel();
-    final payload = _decodePayload(token);
-    if (payload == null || payload['exp'] == null) return;
-
-    final expiry = DateTime.fromMillisecondsSinceEpoch((payload['exp'] as int) * 1000);
-    final refreshAt = expiry.subtract(const Duration(minutes: 2));
-    final delay = refreshAt.difference(DateTime.now()).isNegative
-        ? Duration.zero
-        : refreshAt.difference(DateTime.now());
-
-    _refreshTimer = Timer(delay, () {
-      debugPrint('[TokenService] _scheduleAutoRefresh: disparando automático');
-      refreshAccessToken();
-    });
-
-    debugPrint('[TokenService] próximo refresh em $refreshAt');
   }
 }

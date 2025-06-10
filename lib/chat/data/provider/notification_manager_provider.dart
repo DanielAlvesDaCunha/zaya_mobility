@@ -2,8 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syt/chat/data/models/ChatModel.dart';
 import 'package:syt/chat/data/provider/chat_manager.dart';
 import 'package:syt/chat/data/service/HistoryChatService.dart';
@@ -43,10 +43,10 @@ class PassengerChatNotificationManager with ChangeNotifier {
       debugPrint(
           "[PassengerChatNotificationManager] Initializing listeners...");
 
-      // Obter email do usuário atual do SharedPreferences se não foi passado
+      // Obter email do usuário atual de Flutter Secure Storage
       if (_currentUserEmail == null || _currentUserEmail!.isEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        _currentUserEmail = prefs.getString('user_email')?.toLowerCase().trim();
+        final _secureStorage = FlutterSecureStorage();
+        _currentUserEmail = await _secureStorage.read(key: 'user_email');
       }
 
       if (_currentUserEmail == null || _currentUserEmail!.isEmpty) {
@@ -59,7 +59,6 @@ class PassengerChatNotificationManager with ChangeNotifier {
 
       await _setupAllChatListeners(); // Método principal que contém a lógica
       _isInitialized = true;
-      // notifyListeners(); // Se houver algo para notificar na UI após a inicialização
     } else {
       debugPrint("[PassengerChatNotificationManager] Already initialized.");
     }

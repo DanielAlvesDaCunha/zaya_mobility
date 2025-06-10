@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:syt/utils/base_url.dart';
 
@@ -35,7 +34,6 @@ class RegisterService {
       print("Resposta da API: ${response.statusCode} - ${response.body}");
 
       if (response.statusCode == 201) {
-        await saveUserInfo(name: name);
         return {'success': true, 'message': 'Usuário registrado com sucesso.'};
       } else if (response.statusCode == 400) {
         final errorBody = jsonDecode(response.body);
@@ -136,9 +134,5 @@ class RegisterService {
     }
   }
 
-  /// Função para salvar as informações do usuário
-  static Future<void> saveUserInfo({required String name}) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_name', name);
-  }
+  
 }

@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http; // Importando o http
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
 import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 
 class LoginService {
-  /// Faz o login do usuário e salva os tokens
+  /// Faz o login do usuário e salva os tokens utilizando http
   static Future<Map<String, dynamic>> loginUser({
     required String email,
     required String password,
@@ -17,26 +16,39 @@ class LoginService {
       debugPrint('➡️ URL de login: $uri');
       debugPrint('➡️ Corpo da requisição: ${json.encode({'email': email, 'password': password})}');
 
-      final login = await http.post(
+      // Usando http para fazer a requisição
+      final response = await http.post(
         uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: json.encode({'email': email, 'password': password}),
       );
 
-      debugPrint('⬅️ Recebido status: ${login.statusCode}');
-      debugPrint('⬅️ Body da resposta: ${login.body}');
+      debugPrint('⬅️ Recebido status: ${response.statusCode}');
+      debugPrint('⬅️ Body da resposta: ${response.body}');
 
-      if (login.statusCode == 200) {
-        final data = json.decode(login.body);
-        final accessToken = data['access'];
-        final refreshToken = data['refresh'];
-        debugPrint('✔️ Tokens recebidos:\n • access: $accessToken\n • refresh: $refreshToken');
+      if (response.statusCode == 200 && response.body.isNotEmpty) {
+        final data = json.decode(response.body) as Map<String, dynamic>;
+        final accessToken = data['access'] as String?;
+        final refreshToken = data['refresh'] as String?;
+
+        if (accessToken == null || refreshToken == null) {
+          debugPrint('[LoginService] login: payload incompleto.');
+          return {
+            'success': false,
+            'message': 'Tokens incompletos.',
+          };
+        }
+
+        // 1) Salva os tokens de forma segura
         await TokenService.saveTokens(accessToken, refreshToken);
-        debugPrint('💾 Tokens salvos com sucesso.');
-        return {'success': true, 'data': data};
 
-      } else if (login.statusCode == 401) {
-        final errorBody = json.decode(login.body);
+        debugPrint('💾 Tokens salvos com sucesso.');
+
+        return {'success': true, 'data': data};
+      } else if (response.statusCode == 401) {
+        final errorBody = json.decode(response.body) as Map<String, dynamic>;
         final detail = (errorBody['detail'] ?? '').toString();
 
         if (detail.contains('active session')) {
@@ -58,18 +70,16 @@ class LoginService {
             'message': detail,
           };
         }
-
-      } else if (login.statusCode == 400) {
-        final errorBody = json.decode(login.body);
+      } else if (response.statusCode == 400) {
+        final errorBody = json.decode(response.body) as Map<String, dynamic>;
         final detail = (errorBody['detail'] ?? 'Erro de validação no login.').toString();
         debugPrint('⚠️ Erro de validação (400): $detail');
         return {
           'success': false,
           'message': detail,
         };
-
       } else {
-        debugPrint('❌ Erro desconhecido (status ${login.statusCode}).');
+        debugPrint('❌ Erro desconhecido (status ${response.statusCode}).');
         return {'success': false, 'message': 'Erro desconhecido no login.'};
       }
     } catch (e) {

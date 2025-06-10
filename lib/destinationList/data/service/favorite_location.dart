@@ -1,21 +1,23 @@
-import 'dart:convert' as convert;                            // ★ use alias
+import 'dart:convert' as convert;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // Importando o Flutter Secure Storage
 import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 
 class FavoriteAddressService {
   /* ───────── helpers ───────── */
+  static final _secureStorage = FlutterSecureStorage(); // Instância do Flutter Secure Storage
+
   static Future<String?> _getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('access_token') ?? await TokenService.getToken();
+    // Usando FlutterSecureStorage para pegar o token
+    return await _secureStorage.read(key: 'access_token') ?? await TokenService.getToken();
   }
 
   static Future<void> clearTokens() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    await prefs.remove('refresh_token');
+    // Remover tokens usando FlutterSecureStorage
+    await _secureStorage.delete(key: 'access_token');
+    await _secureStorage.delete(key: 'refresh_token');
   }
 
   static Uri _endpoint() =>
@@ -41,7 +43,7 @@ class FavoriteAddressService {
 
     if (resp.statusCode == 201 || resp.statusCode == 200) {
       return convert.jsonDecode(
-        convert.utf8.decode(resp.bodyBytes),                  // ★ aqui
+        convert.utf8.decode(resp.bodyBytes),                  // Aqui também
       ) as Map<String, dynamic>;
     }
     debugPrint('createFavoriteAddress ERRO: ${resp.statusCode} → ${resp.body}');
@@ -102,7 +104,7 @@ class FavoriteAddressService {
 
     if (resp.statusCode == 200) {
       final data = convert.jsonDecode(
-        convert.utf8.decode(resp.bodyBytes),                  // ★ aqui
+        convert.utf8.decode(resp.bodyBytes),                  // Aqui também
       );
 
       if (data is Map && data['favorite_addresses'] is List) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:syt/drawer/data/service/AccountService.dart';
 import 'package:syt/logout/Ui/LogoutConfig.dart';
 import 'package:syt/drawer/Ui/widgetsDrawer/updateConta/ChangePassword.dart';
 import 'package:syt/drawer/Ui/widgetsDrawer/updateConta/ChangeNome.dart';
@@ -23,6 +24,8 @@ class _ContaConfigState extends State<ContaConfig> {
   String cpf = "CPF não disponível";
   String genero = "Gênero não disponível";
 
+  final _secureStorage = FlutterSecureStorage();
+
   @override
   void initState() {
     super.initState();
@@ -30,41 +33,40 @@ class _ContaConfigState extends State<ContaConfig> {
   }
 
   Future<void> _loadUserInfo() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    // Tenta obter as informações do cache
-    final cachedName = prefs.getString('user_name');
-    final cachedEmail = prefs.getString('user_email');
-    final cachedPhone = prefs.getString('user_phone');
-    final cachedCPF = prefs.getString('user_cpf');
-    final cachedGender = prefs.getString('user_gender');
+    // Tenta carregar as informações do armazenamento seguro
+    final storedName = await _secureStorage.read(key: 'user_name');
+    final storedEmail = await _secureStorage.read(key: 'user_email');
+    final storedPhone = await _secureStorage.read(key: 'user_phone');
+    final storedCPF = await _secureStorage.read(key: 'user_cpf');
+    final storedGender = await _secureStorage.read(key: 'user_gender');
 
     setState(() {
-      nome = cachedName ?? "Nome não disponível";
-      email = cachedEmail ?? "E-mail não disponível";
-      telefone = cachedPhone ?? "Telefone não disponível";
-      cpf = cachedCPF ?? "CPF não disponível";
-      genero = cachedGender ?? "Gênero não disponível";
+      nome = storedName ?? "Nome não disponível";
+      email = storedEmail ?? "E-mail não disponível";
+      telefone = storedPhone ?? "Telefone não disponível";
+      cpf = storedCPF ?? "CPF não disponível";
+      genero = storedGender ?? "Gênero não disponível";
     });
 
-    // Busca informações do servidor
-    final userInfo = await AuthService.getUserInfo();
-    print("Resposta da API: $userInfo");
-    if (userInfo != null) {
-      setState(() {
-        nome = userInfo['name'] ?? "Nome não disponível";
-        telefone = userInfo['phone_number'] ?? "Telefone não disponível";
-        email = userInfo['email'] ?? "E-mail não disponível";
-        cpf = userInfo['tax_identification'] ?? "CPF não disponível";
-        genero = userInfo['gender'] ?? "Gênero não disponível";
-      });
+    // Caso algum dado não esteja armazenado, faça a requisição à API
+    if (storedName == null || storedEmail == null || storedPhone == null || storedCPF == null || storedGender == null) {
+      final userInfo = await AccountService.getUserInfo();
+      if (userInfo != null) {
+        setState(() {
+          nome = userInfo['name'] ?? "Nome não disponível";
+          telefone = userInfo['phone_number'] ?? "Telefone não disponível";
+          email = userInfo['email'] ?? "E-mail não disponível";
+          cpf = userInfo['tax_identification'] ?? "CPF não disponível";
+          genero = userInfo['gender'] ?? "Gênero não disponível";
+        });
 
-      // Salva os dados no cache
-      await prefs.setString('user_name', nome);
-      await prefs.setString('user_email', email);
-      await prefs.setString('user_phone', telefone);
-      await prefs.setString('user_cpf', cpf);
-      await prefs.setString('user_gender', genero);
+        // Armazenar os dados no Flutter Secure Storage
+        await _secureStorage.write(key: 'user_name', value: nome);
+        await _secureStorage.write(key: 'user_email', value: email);
+        await _secureStorage.write(key: 'user_phone', value: telefone);
+        await _secureStorage.write(key: 'user_cpf', value: cpf);
+        await _secureStorage.write(key: 'user_gender', value: genero);
+      }
     }
   }
 
@@ -84,70 +86,47 @@ class _ContaConfigState extends State<ContaConfig> {
     );
   }
 
+  // Funções para navegação
   Future<void> _navigateToChangeNome() async {
-    print("Chamando a tela de alteração de nome..."); // Debug
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => ChangeNomeScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => ChangeNomeScreen()),
     );
-    print("Retornou da tela de alteração de nome."); // Debug
   }
 
   Future<void> _navigateToChangeEmail() async {
-    print("Chamando a tela de alteração de e-mail..."); // Debug
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => ChangeEmailScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => ChangeEmailScreen()),
     );
-    print("Retornou da tela de alteração de e-mail."); // Debug
   }
 
   Future<void> _navigateToChangeTelefone() async {
-    print("Chamando a tela de alteração de telefone..."); // Debug
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => ChangeTelefoneScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => ChangeTelefoneScreen()),
     );
-    print("Retornou da tela de alteração de telefone."); // Debug
   }
 
   Future<void> _navigateToChangeCPF() async {
-    print("Chamando a tela de alteração de CPF..."); // Debug
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => ChangeCPFScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => ChangeCPFScreen()),
     );
-    print("Retornou da tela de alteração de CPF."); // Debug
   }
 
   Future<void> _navigateToChangeGender() async {
-    print("Chamando a tela de alteração de gênero..."); // Debug
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => ChangeGenderScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => ChangeGenderScreen()),
     );
-    print("Retornou da tela de alteração de gênero."); // Debug
   }
 
   Future<void> _navigateToChangePassword() async {
-    print("Chamando a tela de alteração de senha..."); // Debug
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => ChangePasswordScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => ChangePasswordScreen()),
     );
-    print("Retornou da tela de alteração de senha."); // Debug
   }
 
   @override

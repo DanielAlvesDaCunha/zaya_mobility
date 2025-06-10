@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';  // Usando Flutter Secure Storage
 import 'package:http/http.dart' as http;
 import 'package:syt/chat/data/models/ChatModel.dart'; // Seu ChatMessage
 import 'package:syt/universalServices/TokenService.dart';
@@ -54,10 +54,10 @@ class ChatHistoryService {
     }
 
     // Obter e-mail do usuário atual para diferenciar mensagens
-    final prefs = await SharedPreferences.getInstance();
-    final currentEmail = prefs.getString('user_email') ?? '';
-    if (currentEmail.isEmpty) {
-      debugPrint("[ChatHistoryService] AVISO: user_email não encontrado em SharedPreferences.");
+    final _secureStorage = FlutterSecureStorage();  // Usar Flutter Secure Storage
+    final currentEmail = await _secureStorage.read(key: 'user_email');
+    if (currentEmail == null || currentEmail.isEmpty) {
+      debugPrint("[ChatHistoryService] AVISO: user_email não encontrado em FlutterSecureStorage.");
     }
 
     debugPrint("[ChatHistoryService] Histórico recebido: ${data.length} mensagens.");
@@ -87,7 +87,7 @@ class ChatHistoryService {
 
       messages.add(ChatMessage(
         text: item['message'] as String? ?? '',
-        isDriver: sender.isNotEmpty && sender.toLowerCase() == currentEmail.toLowerCase(),
+        isDriver: sender.isNotEmpty && sender.toLowerCase() == currentEmail?.toLowerCase(),
         senderId: sender,
         timestamp: messageTimestamp,
       ));

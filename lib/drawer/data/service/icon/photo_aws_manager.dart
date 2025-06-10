@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:syt/drawer/data/service/AccountService.dart';
+import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 
 /// Serviço centralizado para obter o avatar do usuário,
@@ -73,7 +74,10 @@ class UserPhotoService {
 
   /// Chama o endpoint do backend para obter signed URL (quando não for AWS pública)
   static Future<String> _fetchSignedUrl(String path) async {
-    final token = await AccountService.getAccessToken();
+    final token = TokenService.getToken();
+    if (token == null) {
+      throw Exception('Token de acesso não encontrado');
+    }
     final endpoint = Uri.parse(UrlGlobal.baseUrl).resolve(path);
     final res = await http.get(
       endpoint,

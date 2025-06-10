@@ -1,17 +1,40 @@
-// services/AccountService.dart
-
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // Usando Flutter Secure Storage
+import 'package:http/http.dart' as http;
+import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 
 class AccountService {
+  static const _secureStorage =
+      FlutterSecureStorage(); // Instância do Flutter Secure Storage
 
   // Método para obter as informações do usuário
   static Future<Map<String, dynamic>?> getUserInfo() async {
     try {
-      final token = await getAccessToken();
+      // Primeiro, tenta carregar os dados do Secure Storage
+      final userName = await _secureStorage.read(key: 'user_name');
+      final userEmail = await _secureStorage.read(key: 'user_email');
+      final userGender = await _secureStorage.read(key: 'user_gender');
+      final userPhoneNumber =
+          await _secureStorage.read(key: 'user_phone_number');
+      final userTaxIdentification =
+          await _secureStorage.read(key: 'user_tax_identification');
+
+      if (userName != null && userEmail != null) {
+        // Se já estiver salvo no storage, retorna os dados diretamente
+        return {
+          'name': userName,
+          'email': userEmail,
+          'gender': userGender ?? '',
+          'phone_number': userPhoneNumber ?? '',
+          'tax_identification': userTaxIdentification ?? '',
+        };
+      }
+
+      // Caso não encontre os dados no storage, faz uma requisição HTTP
+      final token =
+          await TokenService.getToken(); // Obtendo o token do TokenService
       if (token == null) {
         print("Token de acesso não encontrado.");
         return null;
@@ -34,16 +57,17 @@ class AccountService {
         final userPhoneNumber = data['phone_number'];
         final userTaxIdentification = data['tax_identification'];
 
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('user_name', userName);
-        await prefs.setString('user_email', userEmail);
-        await prefs.setString('user_gender', userGender ?? '');
-        await prefs.setString('user_phone_number', userPhoneNumber ?? '');
-        await prefs.setString(
-            'user_tax_identification', userTaxIdentification ?? '');
+        // Salva os dados no Secure Storage para futuras requisições
+        await _secureStorage.write(key: 'user_name', value: userName);
+        await _secureStorage.write(key: 'user_email', value: userEmail);
+        await _secureStorage.write(key: 'user_gender', value: userGender ?? '');
+        await _secureStorage.write(
+            key: 'user_phone_number', value: userPhoneNumber ?? '');
+        await _secureStorage.write(
+            key: 'user_tax_identification', value: userTaxIdentification ?? '');
 
-        print(
-            "Informações do usuário carregadas: $userName, $userEmail, $userGender, $userPhoneNumber, $userTaxIdentification");
+        print("Informações do usuário carregadas e salvas.");
+
         return {
           'name': userName,
           'email': userEmail,
@@ -61,7 +85,7 @@ class AccountService {
     }
   }
 
-// Método para atualizar os dados do usuário
+  // Método para atualizar os dados do usuário
   static Future<Map<String, dynamic>> updateAccount({
     required String email,
     required String name,
@@ -69,12 +93,9 @@ class AccountService {
     required String phoneNumber,
     required String taxIdentification,
   }) async {
-    // Obtendo o token do SharedPreferences
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('access_token') ?? "";
-    debugPrint("Token de acesso obtido: $token");
-
-    if (token.isEmpty) {
+    final token =
+        await TokenService.getToken(); // Obtendo o token do TokenService
+    if (token == null || token.isEmpty) {
       debugPrint("Erro: Token de acesso não encontrado.");
       throw Exception('Token de acesso não encontrado');
     }
@@ -85,7 +106,6 @@ class AccountService {
       throw Exception("Erro ao obter informações do usuário");
     }
 
-    // Preenchendo os campos obrigatórios com os valores atuais do usuário
     final updatedEmail = email.isEmpty ? userInfo['email'] : email;
     final updatedName = name.isEmpty ? userInfo['name'] : name;
     final updatedGender = gender.isEmpty ? userInfo['gender'] : gender;
@@ -95,7 +115,6 @@ class AccountService {
         ? userInfo['tax_identification']
         : taxIdentification;
 
-    // Verificando se os campos obrigatórios não estão vazios
     if (updatedEmail.isEmpty ||
         updatedName.isEmpty ||
         updatedGender.isEmpty ||
@@ -128,9 +147,6 @@ class AccountService {
         }),
       );
 
-      debugPrint("Status da requisição: ${response.statusCode}");
-      debugPrint("Resposta da API: ${response.body}");
-
       if (response.statusCode == 200) {
         return json.decode(response.body);
       } else {
@@ -144,15 +160,13 @@ class AccountService {
     }
   }
 
+  // Método para atualizar a senha do usuário
   static Future<Map<String, dynamic>> updatePassword({
     required String password,
   }) async {
-    // Obtendo o token do SharedPreferences
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('access_token') ?? "";
-    debugPrint("Token de acesso obtido: $token");
-
-    if (token.isEmpty) {
+    final token =
+        await TokenService.getToken(); // Obtendo o token do TokenService
+    if (token == null || token.isEmpty) {
       debugPrint("Erro: Token de acesso não encontrado.");
       throw Exception('Token de acesso não encontrado');
     }
@@ -162,8 +176,6 @@ class AccountService {
     if (userInfo == null) {
       throw Exception("Erro ao obter informações do usuário");
     }
-
-    // Preenchendo os campos obrigatórios com os valores atuais do usuário
 
     try {
       final response = await http.post(
@@ -177,9 +189,6 @@ class AccountService {
         }),
       );
 
-      debugPrint("Status da requisição: ${response.statusCode}");
-      debugPrint("Resposta da API: ${response.body}");
-
       if (response.statusCode == 200) {
         return json.decode(response.body);
       } else {
@@ -193,75 +202,15 @@ class AccountService {
     }
   }
 
-  Future<void> _saveUserInfo(String name, String email, String phone,
-      String cpf, String gender) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_name', name);
-    await prefs.setString('user_email', email);
-    await prefs.setString('user_phone', phone);
-    await prefs.setString('user_cpf', cpf);
-    await prefs.setString('user_gender', gender);
-  }
-
-  static Future<String?> getAccessToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('access_token');
-  }
-
-  static Future<String?> getRefreshToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('refresh_token');
-  }
-
-  static Future<String?> refreshAccessToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    final refreshToken = prefs.getString('refresh_token');
-
-    if (refreshToken == null) {
-      print("Erro: Refresh token não encontrado.");
-      await clearTokens();
-      return null;
-    }
-
-    try {
-      final url = Uri.parse('${UrlGlobal.baseUrl}/accounts/token/refresh/');
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'refresh': refreshToken}),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final newAccessToken = data['access'];
-        await prefs.setString('access_token', newAccessToken);
-        print("Token de acesso atualizado com sucesso: $newAccessToken");
-        return newAccessToken;
-      } else {
-        print("Erro ao atualizar token: ${response.body}");
-        await clearTokens();
-        return null;
-      }
-    } catch (e) {
-      print("Erro ao fazer refresh do token: $e");
-      return null;
-    }
-  }
-
+  // Função para limpar os tokens e dados do usuário
   static Future<void> clearTokens() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    await prefs.remove('refresh_token');
-    await prefs.remove('user_name');
-    print("Tokens e nome do usuário removidos.");
-  }
-
-  /// Saves access and refresh tokens
-  static Future<void> saveTokens(
-      String accessToken, String refreshToken) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('access_token', accessToken);
-    await prefs.setString('refresh_token', refreshToken);
-    print("Tokens salvos com sucesso.");
+    await _secureStorage.delete(key: 'access_token');
+    await _secureStorage.delete(key: 'refresh_token');
+    await _secureStorage.delete(key: 'user_name');
+    await _secureStorage.delete(key: 'user_email');
+    await _secureStorage.delete(key: 'user_gender');
+    await _secureStorage.delete(key: 'user_phone_number');
+    await _secureStorage.delete(key: 'user_tax_identification');
+    print("Tokens e dados do usuário removidos.");
   }
 }
