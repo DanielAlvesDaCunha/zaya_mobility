@@ -9,7 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
-import 'package:syt/chat/data/provider/chat_manager.dart';
+import 'package:syt/feature/chat/data/provider/chat_manager.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/Ui/widgets/DrawerBadget.dart';

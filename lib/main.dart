@@ -8,8 +8,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:syt/chat/data/provider/notification_manager_provider.dart';
-import 'package:syt/chat/data/provider/trip_chat_provider.dart';
+import 'package:syt/feature/chat/data/provider/notification_manager_provider.dart';
+import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart';
 import 'package:syt/enterScreen/Ui/EnterScreen.dart';
 import 'package:syt/login/Ui/LoginPassenger.dart';
@@ -148,16 +148,30 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final appInit = context.watch<AppInitializationProvider>();
 
+    // Crie uma variável para o seu tema para não repetir código
+    final sytAppTheme = ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.blue, // <<-- SUA COR PRINCIPAL AQUI
+      ),
+      useMaterial3: true,
+    );
+
     if (!appInit.isInitialized) {
-      return const MaterialApp(
-        home: EnterScreen(), // só o visual do splash, sem init pesada
+      return MaterialApp(
+        // Adicione o tema aqui também
+        theme: sytAppTheme,
+        home: const EnterScreen(),
       );
     }
 
     return MaterialApp(
-      navigatorKey: navigatorKey, // passa o GlobalKey para o MaterialApp
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'SYT',
+
+      // <<--- É AQUI QUE VOCÊ ADICIONA O TEMA PRINCIPAL!
+      theme: sytAppTheme,
+
       home: const EnterScreen(),
       routes: {
         '/login': (context) => const LoginPassenger(),

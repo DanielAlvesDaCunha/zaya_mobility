@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:syt/main.dart';
 
 class PopupHelper {
   static Future<void> showPaymentAlert({
@@ -26,7 +27,8 @@ class PopupHelper {
             onPressed: () {
               Navigator.of(contextDialog).pop();
               // Usar o contexto original (externo) para navegar:
-              Navigator.of(context).pushNamed('/paymentScreen');
+// Usando o navigatorKey
+              navigatorKey.currentState?.pushNamed('/paymentScreen');
               onGoToPayment();
             },
             child: const Text('Ir para Pagamento'),

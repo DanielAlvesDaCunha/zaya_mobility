@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:provider/provider.dart';
-import 'package:syt/chat/data/provider/chat_manager.dart';
+import 'package:syt/feature/chat/data/provider/chat_manager.dart';
 import 'package:syt/logout/data/service/LogoutService.dart';
 import 'package:syt/main.dart';
 import 'package:syt/notifications/Ui/notifications.dart' hide navigatorKey;

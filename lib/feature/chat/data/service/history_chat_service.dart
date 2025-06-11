@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';  // Usando Flutter Secure Storage
 import 'package:http/http.dart' as http;
-import 'package:syt/chat/data/models/ChatModel.dart'; // Seu ChatMessage
+import 'package:syt/feature/chat/data/models/chat_model.dart'; // Seu ChatMessage
 import 'package:syt/universalServices/TokenService.dart';
 import 'package:syt/utils/base_url.dart';
 

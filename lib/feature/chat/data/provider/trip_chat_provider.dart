@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:syt/chat/data/models/ChatModel.dart';
-import 'package:syt/chat/data/provider/chat_manager.dart';
-import 'package:syt/chat/data/service/HistoryChatService.dart';
+import 'package:syt/feature/chat/data/models/chat_model.dart';
+import 'package:syt/feature/chat/data/provider/chat_manager.dart';
+import 'package:syt/feature/chat/data/service/history_chat_service.dart';
 import 'package:syt/notifications/data/models/message_payload.dart';
 import 'package:syt/universalServices/TokenService.dart';
 

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';  // Usando Flutter Secure Storage
-import 'package:syt/chat/data/service/HistoryChatService.dart';
+import 'package:syt/feature/chat/data/service/history_chat_service.dart';
 import 'package:syt/historyTrips/data/service/HistoryService.dart';
 import 'package:syt/notifications/Ui/notifications.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';

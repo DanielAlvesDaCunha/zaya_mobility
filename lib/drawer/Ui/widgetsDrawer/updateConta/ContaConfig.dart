@@ -25,47 +25,64 @@ class _ContaConfigState extends State<ContaConfig> {
   String genero = "Gênero não disponível";
 
   final _secureStorage = FlutterSecureStorage();
-
+  static const Map<String, String> _genderMap = {
+    'M': 'Masculino',
+    'F': 'Feminino',
+    'NB': 'Não binário',
+    'NI': 'Não Informado',
+  };
   @override
   void initState() {
     super.initState();
     _loadUserInfo();
   }
-
+  String _getDisplayGender(String? genderCode) {
+    if (genderCode == null || genderCode.isEmpty) {
+      return "Gênero não disponível";
+    }
+    return _genderMap[genderCode] ?? genderCode; // Se não achar o código, mostra o próprio código
+  }
   Future<void> _loadUserInfo() async {
     // Tenta carregar as informações do armazenamento seguro
     final storedName = await _secureStorage.read(key: 'user_name');
     final storedEmail = await _secureStorage.read(key: 'user_email');
-    final storedPhone = await _secureStorage.read(key: 'user_phone');
-    final storedCPF = await _secureStorage.read(key: 'user_cpf');
-    final storedGender = await _secureStorage.read(key: 'user_gender');
+    final storedPhone = await _secureStorage.read(key: 'user_phone_number');
+    final storedCPF = await _secureStorage.read(key: 'user_tax_identification');
+    final storedGenderCode = await _secureStorage.read(key: 'user_gender');
 
+    // Atualiza a UI com o que tiver no cache.
+    // Isso dá uma resposta rápida para o usuário.
     setState(() {
-      nome = storedName ?? "Nome não disponível";
-      email = storedEmail ?? "E-mail não disponível";
-      telefone = storedPhone ?? "Telefone não disponível";
-      cpf = storedCPF ?? "CPF não disponível";
-      genero = storedGender ?? "Gênero não disponível";
+      nome = storedName ?? "Carregando...";
+      email = storedEmail ?? "Carregando...";
+      telefone = storedPhone ?? "Carregando...";
+      cpf = storedCPF ?? "Carregando...";
+      genero = _getDisplayGender(storedGenderCode);
     });
 
-    // Caso algum dado não esteja armazenado, faça a requisição à API
-    if (storedName == null || storedEmail == null || storedPhone == null || storedCPF == null || storedGender == null) {
+    // Caso algum dado do cache esteja faltando, faça a requisição à API
+    if (storedName == null || storedEmail == null || storedPhone == null || storedCPF == null || storedGenderCode == null) {
       final userInfo = await AccountService.getUserInfo();
-      if (userInfo != null) {
+      if (userInfo != null && mounted) {
+        final genderCodeFromApi = userInfo['gender'] as String?;
+        
         setState(() {
           nome = userInfo['name'] ?? "Nome não disponível";
           telefone = userInfo['phone_number'] ?? "Telefone não disponível";
           email = userInfo['email'] ?? "E-mail não disponível";
           cpf = userInfo['tax_identification'] ?? "CPF não disponível";
-          genero = userInfo['gender'] ?? "Gênero não disponível";
+          genero = _getDisplayGender(genderCodeFromApi);
         });
 
-        // Armazenar os dados no Flutter Secure Storage
+        // Armazenar os dados atualizados no Flutter Secure Storage
+        // Salva os dados brutos para consistência
         await _secureStorage.write(key: 'user_name', value: nome);
         await _secureStorage.write(key: 'user_email', value: email);
-        await _secureStorage.write(key: 'user_phone', value: telefone);
-        await _secureStorage.write(key: 'user_cpf', value: cpf);
-        await _secureStorage.write(key: 'user_gender', value: genero);
+        await _secureStorage.write(key: 'user_phone_number', value: telefone);
+        await _secureStorage.write(key: 'user_tax_identification', value: cpf);
+        if (genderCodeFromApi != null) {
+          await _secureStorage.write(key: 'user_gender', value: genderCodeFromApi);
+        }
       }
     }
   }
