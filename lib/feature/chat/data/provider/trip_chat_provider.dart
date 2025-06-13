@@ -90,16 +90,17 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> send(String text) async {
-    final msg = text.trim();
-    if (msg.isEmpty || _travelId == null) return;
+  final msg = text.trim();
+  if (msg.isEmpty || _travelId == null) return;
 
-    if (!PassengerChatManager.isChatOpen(_travelId!)) {
-      debugPrint("[PassengerChatProvider] Chat para #$_travelId não aberto. Tentando abrir...");
-      // Aqui você pode chamar PassengerChatManager.openChat(travelId, tripStartTime) se tiver a data de início
-      debugPrint("[PassengerChatProvider] Por enquanto não enviando, conexão ainda não pronta.");
-      return;
-    }
+  if (!PassengerChatManager.isChatOpen(_travelId!)) {
+    debugPrint("[PassengerChatProvider] Chat para #$_travelId não aberto. Tentando abrir...");
+    // Aqui você pode chamar PassengerChatManager.openChat(travelId, tripStartTime) se tiver a data de início
+    debugPrint("[PassengerChatProvider] Por enquanto não enviando, conexão ainda não pronta.");
+    return;
+  }
 
+  if (!_pendingTexts.contains(msg)) {
     _pendingTexts.add(msg);
     _addMessage(ChatMessage(text: msg, isDriver: true, timestamp: DateTime.now()));
 
@@ -108,10 +109,12 @@ class ChatProvider extends ChangeNotifier {
       debugPrint("[PassengerChatProvider] Mensagem enviada para #$_travelId");
     } catch (e) {
       debugPrint("[PassengerChatProvider] Erro ao enviar mensagem: $e");
-      _pendingTexts.remove(msg);
+      _pendingTexts.remove(msg);  // Remove it in case of failure.
       notifyListeners();
     }
   }
+}
+
 
   void _onMessage(ChatMessagePayload payload) {
     final incomingText = payload.text.trim();
