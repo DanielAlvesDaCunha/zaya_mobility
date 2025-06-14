@@ -664,89 +664,14 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 ),
               ],
             ),
-            floatingActionButton: SpeedDial(
-              child: const Icon(Icons.menu, color: Colors.white),
-              activeChild: const Icon(Icons.close, color: Colors.white),
-              backgroundColor: const Color(0xFF0a488c),
-              overlayColor: Colors.white,
-              overlayOpacity: 0.4,
-              children: [
-                SpeedDialChild(
-                  child: const Icon(Icons.info, color: Colors.white),
-                  backgroundColor: const Color(0xFF0770B2),
-                  label: 'Ver dados do motorista',
-                  onTap: () => showDialog(
-                    context: context,
-                    builder: (_) => AlertDialog(
-                      title: const Text('Dados do Motorista'),
-                      content: Text(
-                        'Nome: ${widget.driverName}\nID: ${widget.driverId}',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('OK'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SpeedDialChild(
-                  child: const Icon(Icons.map, color: Colors.white),
-                  backgroundColor: const Color(0xFF00b0f0),
-                  label: 'Ver rota',
-                  onTap: () => debugPrint('Ver rota clicado'),
-                ),
-                SpeedDialChild(
-                  child: const Icon(Icons.chat, color: Colors.white),
-                  backgroundColor: const Color(0xFF6C63FF),
-                  label: 'Chat',
-                  onTap: () {
-                    if (_travelId == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Chat indisponível — aguardando Travel ID',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (_) => DraggableScrollableSheet(
-                        controller: dragCtrl,
-                        initialChildSize: 0.75,
-                        minChildSize: 0.75,
-                        maxChildSize: 0.95,
-                        expand: false,
-                        builder: (_, scrollCtrl) => ChatBottomSheet(
-                          scrollController: scrollCtrl,
-                          travelId: _travelId!,
-                          dragController: dragCtrl,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                SpeedDialChild(
-                  child: const Icon(Icons.support_agent, color: Colors.white),
-                  backgroundColor: const Color(0xFF4dd0e1),
-                  label: 'Emergência',
-                  onTap: () => debugPrint('Emergência acionada'),
-                ),
-                if (currentStep == 4) _buildCancelButton(),
-              ],
-            ),
+           
           );
         },
       ),
     );
   }
 
-  Widget _buildBottomContainer(Size size) {
+   Widget _buildBottomContainer(Size size) {
     final isDriverArriving = (currentStep == 4);
     final isTripStarted = (currentStep == 5);
 
@@ -796,121 +721,107 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           SizedBox(height: size.height * 0.02),
           // 2) Título e Estimativa de Chegada
           Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Column(
+            padding: const EdgeInsets.only(left: 8, right: 8), // Adicionado padding à direita
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Linha que mostra o status + código
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Coluna da esquerda com status e estimativa
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isDriverArriving
-                              ? "Espere o motorista chegar"
-                              : isTripStarted
-                                  ? "Corrida iniciada"
-                                  : "Aguardando motorista",
-                          style: TextStyle(
-                            fontSize: size.width * 0.035,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        // Mostra a estimativa de chegada se "driver a caminho" ou se a viagem já começou
-                        if (isDriverArriving || isTripStarted)
-                          Consumer<EstimatedArrivalProvider>(
-                            builder: (context, arrivalProvider, child) {
-                              return Text(
-                                "Chegada: ${arrivalProvider.estimatedTime}",
-                                style: TextStyle(
-                                  fontSize: size.width * 0.035,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.blueGrey,
-                                ),
-                              );
-                            },
-                          ),
-                      ],
+                    Text(
+                      isDriverArriving
+                          ? "Espere o motorista chegar"
+                          : isTripStarted
+                              ? "Corrida iniciada"
+                              : "Aguardando motorista",
+                      style: TextStyle(
+                        fontSize: size.width * 0.035,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey,
+                      ),
                     ),
-
-                    // Coluna da direita com o código
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          "Syt-Code",
-                          style: TextStyle(
-                            fontSize: size.width * 0.03,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.grey,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: const Color(0xFF0a488c),
-                              width: 2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.1),
-                                blurRadius: 4,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            // Usa o código real da viagem se disponível, caso contrário usa o código padrão
-                            (_passengerCode ?? widget.code ?? "ABC123")
-                                .split('')
-                                .join(' '),
+                    SizedBox(height: 4),
+                    if (isDriverArriving || isTripStarted)
+                      Consumer<EstimatedArrivalProvider>(
+                        builder: (context, arrivalProvider, child) {
+                          return Text(
+                            "Chegada: ${arrivalProvider.estimatedTime}",
                             style: TextStyle(
-                              fontSize: size.width * 0.05,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFF0a488c),
-                              letterSpacing: 2,
+                              fontSize: size.width * 0.035,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.blueGrey,
                             ),
-                          ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      "Syt-Code",
+                      style: TextStyle(
+                        fontSize: size.width * 0.03,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.grey,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: const Color(0xFF0a488c),
+                          width: 2,
                         ),
-                      ],
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.1),
+                            blurRadius: 4,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        (_passengerCode ?? widget.code ?? "").split('').join(' '),
+                        style: TextStyle(
+                          fontSize: size.width * 0.05,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFF0a488c),
+                          letterSpacing: 2,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ],
             ),
           ),
+          
+          SizedBox(height: size.height * 0.01), // Espaçamento ajustado
 
           // 3) Linha com Avatar, Nome, e SpeedDial
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               CircleAvatar(
                 radius: size.width * 0.08,
                 backgroundColor: const Color(0xFF0a488c),
-                backgroundImage: _avatar, // ⬅ usa a imagem carregada
-                child: _avatar == null // fallback enquanto carrega
+                backgroundImage: _avatar,
+                child: _avatar == null
                     ? const Icon(Icons.person, color: Colors.white, size: 40)
                     : null,
               ),
               SizedBox(width: size.width * 0.04),
-
-              // Envolver em Expanded
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       widget.driverName,
-                      // Permite até 2 linhas e corta com reticências
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -928,48 +839,55 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                   ],
                 ),
               ),
+              
+              // >>>>>>>> BOTÃO ADICIONADO AQUI <<<<<<<<<<
+              _buildSpeedDialMenu(),
             ],
           ),
 
           SizedBox(height: size.height * 0.02),
           // 4) Linha com Endereços
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.circle, color: Colors.blue),
-                  SizedBox(width: size.width * 0.02),
-                  Expanded(
-                    child: Text(
-                      _passengerStreet,
-                      style: TextStyle(fontSize: size.width * 0.035),
-                      overflow: TextOverflow.ellipsis,
+          Padding(
+            padding: const EdgeInsets.only(left: 8.0, right: 8.0), // Adicionado padding
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.circle, color: Colors.blue, size: 16),
+                    SizedBox(width: size.width * 0.02),
+                    Expanded(
+                      child: Text(
+                        _passengerStreet,
+                        style: TextStyle(fontSize: size.width * 0.035),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              SizedBox(height: size.height * 0.01),
-              Row(
-                children: [
-                  const Icon(Icons.circle, color: Colors.orange),
-                  SizedBox(width: size.width * 0.02),
-                  Expanded(
-                    child: Text(
-                      _destinationStreet,
-                      style: TextStyle(fontSize: size.width * 0.035),
-                      overflow: TextOverflow.ellipsis,
+                  ],
+                ),
+                SizedBox(height: size.height * 0.01),
+                Row(
+                  children: [
+                    const Icon(Icons.circle, color: Colors.orange, size: 16),
+                    SizedBox(width: size.width * 0.02),
+                    Expanded(
+                      child: Text(
+                        _destinationStreet,
+                        style: TextStyle(fontSize: size.width * 0.035),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
+  /// MÉTODO PARA O BOTÃO DE CANCELAR (inalterado)
   SpeedDialChild _buildCancelButton() {
     if (!_driverIsNear || _countdownSeconds == 0) {
       return SpeedDialChild(
@@ -979,19 +897,100 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         onTap: () async {
           final ok = await CancelRideDialog.show(
             context: context,
-            createdAt: _openedAt, // o diálogo decide se há taxa
+            createdAt: _openedAt,
           );
           if (ok) _cancelRide();
         },
       );
     }
-
-    // botão desabilitado enquanto motorista chega
     return SpeedDialChild(
       child: const Icon(Icons.cancel, color: Colors.white),
       backgroundColor: Colors.grey,
       label: 'Aguarde $_countdownSeconds s',
       onTap: null,
+    );
+  }
+  Widget _buildSpeedDialMenu() {
+    return SpeedDial(
+      icon: Icons.menu,
+      activeIcon: Icons.close,
+      iconTheme: const IconThemeData(color: Colors.white, size: 24),
+      // The 'activeIconTheme' parameter doesn't exist in SpeedDial
+      // Using 'activeBackgroundColor' for active state styling
+      activeBackgroundColor: const Color(0xFF0a488c),
+      buttonSize: const Size(52, 52),
+      childrenButtonSize: const Size(48, 48),
+      backgroundColor: const Color(0xFF0a488c),
+      overlayColor: Colors.black,
+      overlayOpacity: 0.4,
+      direction: SpeedDialDirection.up,
+      children: [
+        SpeedDialChild(
+          child: const Icon(Icons.info, color: Colors.white),
+          backgroundColor: const Color(0xFF0770B2),
+          label: 'Ver dados do motorista',
+          onTap: () => showDialog(
+            context: context,
+            builder: (_) => AlertDialog(
+              title: const Text('Dados do Motorista'),
+              content: Text(
+                'Nome: ${widget.driverName}\nID: ${widget.driverId}',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SpeedDialChild(
+          child: const Icon(Icons.map, color: Colors.white),
+          backgroundColor: const Color(0xFF00b0f0),
+          label: 'Ver rota',
+          onTap: () => debugPrint('Ver rota clicado'),
+        ),
+        SpeedDialChild(
+          child: const Icon(Icons.chat, color: Colors.white),
+          backgroundColor: const Color(0xFF6C63FF),
+          label: 'Chat',
+          onTap: () {
+            if (_travelId == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Chat indisponível — aguardando Travel ID'),
+                ),
+              );
+              return;
+            }
+            showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => DraggableScrollableSheet(
+                controller: dragCtrl,
+                initialChildSize: 0.75,
+                minChildSize: 0.75,
+                maxChildSize: 0.95,
+                expand: false,
+                builder: (_, scrollCtrl) => ChatBottomSheet(
+                  scrollController: scrollCtrl,
+                  travelId: _travelId!,
+                  dragController: dragCtrl,
+                ),
+              ),
+            );
+          },
+        ),
+        SpeedDialChild(
+          child: const Icon(Icons.support_agent, color: Colors.white),
+          backgroundColor: const Color(0xFF4dd0e1),
+          label: 'Emergência',
+          onTap: () => debugPrint('Emergência acionada'),
+        ),
+        if (currentStep == 4) _buildCancelButton(),
+      ],
     );
   }
 }
