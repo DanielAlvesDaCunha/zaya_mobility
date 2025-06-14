@@ -73,11 +73,6 @@ class ChatProvider extends ChangeNotifier {
 
     try {
       _sub = PassengerChatManager.streamFor(_travelId!)
-          .map<ChatMessagePayload>((rawString) {
-            final Map<String, dynamic> json = jsonDecode(rawString);
-            String? senderId = json['user'] as String?;
-            return ChatMessagePayload.fromWebSocketJson(json, senderId);
-          })
           .listen(
             _onMessage,
             onError: (error) => debugPrint("[PassengerChatProvider] Erro stream: $error"),

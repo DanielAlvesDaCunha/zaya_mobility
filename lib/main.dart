@@ -8,7 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:syt/feature/chat/data/provider/notification_manager_provider.dart';
+import 'package:syt/feature/chat/data/provider/chat_orchestrator.dart';
 import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart';
 import 'package:syt/enterScreen/Ui/EnterScreen.dart';
@@ -63,7 +63,7 @@ Future<void> main() async {
         ChangeNotifierProvider(
             create: (_) => PassengerUnreadMessagesProvider()),
         ChangeNotifierProvider(
-            create: (_) => PassengerChatNotificationManager()),
+            create: (_) => PassengerChatOrchestrator()),
         ChangeNotifierProvider(create: (_) {
           final provider = PassengerUnreadMessagesProvider();
           provider.syncCountsFromHive(); // Chame aqui
@@ -79,12 +79,11 @@ Future<void> main() async {
               Hive.box<String>('lastProcessedMessageTimestamps');
           // loggedInUserId pode ser buscado aqui ou deixado para o provider buscar
 
-          final manager = PassengerChatNotificationManager();
+          final manager = PassengerChatOrchestrator();
           // Não precisa mais passar loggedInUserId aqui se o provider vai buscar
           manager.initialize(
             unreadProvider: unreadProvider,
             notificationsBox: notificationsBox,
-            timestampsBox: timestampsBox,
             // loggedInUserId: null, // Deixe o provider buscar, ou passe se já tiver
           );
           return manager;

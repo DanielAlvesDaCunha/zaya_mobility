@@ -10,6 +10,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:syt/feature/chat/data/provider/chat_manager.dart';
+import 'package:syt/feature/chat/data/provider/chat_orchestrator.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/Ui/widgets/DrawerBadget.dart';
@@ -58,48 +59,49 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
 
   late final AnimateCamera _locProv;
 
-  late PassengerChatListenerService _chatListenerService;
+  late final PassengerChatOrchestrator _chatOrchestrator; // <<< MUDANÇA
 
-@override
-void initState() {
-  super.initState();
-  _chatListenerService = PassengerChatListenerService();
+  @override
+  void initState() {
+    super.initState();
+    _chatOrchestrator = PassengerChatOrchestrator(); // <<< MUDANÇA
 
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
 
-    final unreadProvider = context.read<PassengerUnreadMessagesProvider>();
-    final notificationsBox = await Hive.openBox<AppNotification>('notifications');
-    final timestampsBox = await Hive.openBox<String>('lastProcessedMessageTimestamps');
+      // As dependências continuam as mesmas
+      final unreadProvider = context.read<PassengerUnreadMessagesProvider>();
+      final notificationsBox =
+          await Hive.openBox<AppNotification>('notifications');
 
-    await _chatListenerService.setup(
-      unreadProvider: unreadProvider,
-      notificationsBox: notificationsBox,
-      timestampsBox: timestampsBox,
-      // opcional: loggedInUserEmailParam: 'usuario@exemplo.com',
-    );
-  });
-
-  _locProv = context.read<AnimateCamera>();
-
-  // escuta as mudanças assim que o mapa estiver pronto
-  _mapReady.future.then((_) {
-    _locProv.addListener(() {
-      final pos = _locProv.current;
-      if (pos != null) {
-        _mapController?.animateCamera(
-          CameraUpdate.newLatLngZoom(pos, _defaultZoom),
-        );
-      }
+      // O Orquestrador agora se chama 'initialize' e não precisa mais do timestampsBox
+      // pois essa lógica foi simplificada ou internalizada.
+      await _chatOrchestrator.initialize(
+        // <<< MUDANÇA
+        unreadProvider: unreadProvider,
+        notificationsBox: notificationsBox,
+      );
     });
-  });
 
-  _solicitarPermissoes();
-  _ensureLocation();
-  _initPendingReviewCheck();
-}
-  
-  
+    _locProv = context.read<AnimateCamera>();
+
+    // escuta as mudanças assim que o mapa estiver pronto
+    _mapReady.future.then((_) {
+      _locProv.addListener(() {
+        final pos = _locProv.current;
+        if (pos != null) {
+          _mapController?.animateCamera(
+            CameraUpdate.newLatLngZoom(pos, _defaultZoom),
+          );
+        }
+      });
+    });
+
+    _solicitarPermissoes();
+    _ensureLocation();
+    _initPendingReviewCheck();
+  }
+
   final List<StreamSubscription> _chatSubscriptions = [];
 
   void _initPendingReviewCheck() {

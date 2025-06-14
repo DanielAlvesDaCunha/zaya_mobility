@@ -4,6 +4,7 @@ import 'package:syt/login/data/service/LoginService.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
 import 'package:syt/register/Ui/RegisterPassanger.dart';
 import 'package:syt/universalServices/TokenService.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class LoginPassenger extends StatefulWidget {
   const LoginPassenger({super.key});
@@ -253,10 +254,51 @@ class _LoginPassengerState extends State<LoginPassenger> {
                     ),
                   ),
                 ),
+
               ],
             ),
+            TextButton(
+                  onPressed: () async {
+                    final uri =
+                        Uri.parse('https://empresas.syt.pt/accounts/unlock/'); 
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode
+                            .externalApplication, // abre no navegador externo
+                      );
+                    } else {
+                      // opcional: mostre um alerta de erro
+                      errorDialog(context, 'Erro ao abrir o link');
+                    }
+                  },
+                  child: const Text(
+                    'Clique aqui para desbloquear sua conta',
+                    style: TextStyle(
+                      color: Color(0xFF0052D4),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
           ],
         ),
+      ),
+    );
+  }
+  
+  void errorDialog(BuildContext context, String s) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Erro'),
+        content: Text(s),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fechar'),
+          ),
+        ],
       ),
     );
   }

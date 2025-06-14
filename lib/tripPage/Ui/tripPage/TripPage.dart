@@ -91,6 +91,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   ImageProvider? _avatar; // ← novo
 
   int? _travelId;
+
   late final DateTime _openedAt;
   DateTime? _chatExpiresAt; // ⭐ NOVO CAMPO
   @override
@@ -622,13 +623,15 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-
     final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
-    // 2. Pega a contagem para a viagem atual
-    final unreadMessagesForThisTrip =
-        unreadProvider.getUnreadCountForTravel(_travelId ?? 0);
+    // 2. Pega a contagem para a viagem atual de forma segura
+    final int unreadMessagesForThisTrip = _travelId == null
+        ? 0 // Se o ID for nulo, a contagem é 0
+        : unreadProvider
+            .getUnreadCountForTravel(_travelId!); // Senão, busca a contagem
     // 3. Calcula o offset responsivo
     final double responsiveOffset = size.width * 0.01;
+    final double responsiveHeight = size.height * 0.1;
     return WillPopScope(
       // Retornar false ➜ não deixa sair desta tela
       onWillPop: () async => false,
@@ -664,14 +667,13 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 ),
               ],
             ),
-           
           );
         },
       ),
     );
   }
 
-   Widget _buildBottomContainer(Size size) {
+  Widget _buildBottomContainer(Size size) {
     final isDriverArriving = (currentStep == 4);
     final isTripStarted = (currentStep == 5);
 
@@ -721,7 +723,8 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           SizedBox(height: size.height * 0.02),
           // 2) Título e Estimativa de Chegada
           Padding(
-            padding: const EdgeInsets.only(left: 8, right: 8), // Adicionado padding à direita
+            padding: const EdgeInsets.only(
+                left: 8, right: 8), // Adicionado padding à direita
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -769,7 +772,8 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(8),
@@ -786,7 +790,9 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                         ],
                       ),
                       child: Text(
-                        (_passengerCode ?? widget.code ?? "").split('').join(' '),
+                        (_passengerCode ?? widget.code ?? "")
+                            .split('')
+                            .join(' '),
                         style: TextStyle(
                           fontSize: size.width * 0.05,
                           fontWeight: FontWeight.bold,
@@ -800,7 +806,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
               ],
             ),
           ),
-          
+
           SizedBox(height: size.height * 0.01), // Espaçamento ajustado
 
           // 3) Linha com Avatar, Nome, e SpeedDial
@@ -839,16 +845,17 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                   ],
                 ),
               ),
-              
+
               // >>>>>>>> BOTÃO ADICIONADO AQUI <<<<<<<<<<
-              _buildSpeedDialMenu(),
+              _buildSpeedDialMenu(size),
             ],
           ),
 
           SizedBox(height: size.height * 0.02),
           // 4) Linha com Endereços
           Padding(
-            padding: const EdgeInsets.only(left: 8.0, right: 8.0), // Adicionado padding
+            padding: const EdgeInsets.only(
+                left: 8.0, right: 8.0), // Adicionado padding
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -910,87 +917,182 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       onTap: null,
     );
   }
-  Widget _buildSpeedDialMenu() {
-    return SpeedDial(
-      icon: Icons.menu,
-      activeIcon: Icons.close,
-      iconTheme: const IconThemeData(color: Colors.white, size: 24),
-      // The 'activeIconTheme' parameter doesn't exist in SpeedDial
-      // Using 'activeBackgroundColor' for active state styling
-      activeBackgroundColor: const Color(0xFF0a488c),
-      buttonSize: const Size(52, 52),
-      childrenButtonSize: const Size(48, 48),
-      backgroundColor: const Color(0xFF0a488c),
-      overlayColor: Colors.black,
-      overlayOpacity: 0.4,
-      direction: SpeedDialDirection.up,
-      children: [
-        SpeedDialChild(
-          child: const Icon(Icons.info, color: Colors.white),
-          backgroundColor: const Color(0xFF0770B2),
-          label: 'Ver dados do motorista',
-          onTap: () => showDialog(
-            context: context,
-            builder: (_) => AlertDialog(
-              title: const Text('Dados do Motorista'),
-              content: Text(
-                'Nome: ${widget.driverName}\nID: ${widget.driverId}',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('OK'),
+
+  Widget _buildSpeedDialMenu(
+    Size size,
+  ) {
+    final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
+
+    // Usa a variável correta (_travelId) e trata o caso nulo
+    final int unreadMessagesForThisTrip = _travelId == null
+        ? 0
+        : unreadProvider.getUnreadCountForTravel(_travelId!);
+    // 3. Calcula o offset responsivo
+    final double responsiveOffset = size.width * 0.01;
+    final double responsiveHeight = size.height * 0.1;
+    return Container(
+      alignment: Alignment.center, // <<< ADICIONE ESTA LINHA
+
+      width: size.width * 0.15,
+      margin: EdgeInsets.only(right: size.width * 0.01),
+      child: SpeedDial(
+        // 1. Badge no botão principal
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Center(child: Icon(Icons.menu)), // Ícone centralizado
+            if (unreadMessagesForThisTrip > 0)
+              Positioned(
+                top: -responsiveOffset, // Ajuste para ficar fora
+                right: -responsiveOffset, // Ajuste para ficar fora
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  constraints: const BoxConstraints(
+                    minWidth: 18,
+                    minHeight: 18,
+                  ),
+                  child: Text(
+                    '$unreadMessagesForThisTrip',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ],
+              ),
+          ],
+        ),
+        activeIcon: Icons.close,
+        iconTheme: const IconThemeData(color: Colors.white, size: 24),
+        // The 'activeIconTheme' parameter doesn't exist in SpeedDial
+        // Using 'activeBackgroundColor' for active state styling
+        activeBackgroundColor: const Color(0xFF0a488c),
+        buttonSize: const Size(52, 52),
+        childrenButtonSize: const Size(48, 48),
+        backgroundColor: const Color(0xFF0a488c),
+        foregroundColor: Colors.white,
+        overlayColor: const Color.fromARGB(255, 255, 255, 255),
+        overlayOpacity: 0.4,
+        direction: SpeedDialDirection.up,
+        children: [
+          SpeedDialChild(
+            child: const Icon(Icons.info, color: Colors.white),
+            backgroundColor: const Color(0xFF0770B2),
+            label: 'Ver dados do motorista',
+            onTap: () => showDialog(
+              context: context,
+              builder: (_) => AlertDialog(
+                title: const Text('Dados do Motorista'),
+                content: Text(
+                  'Nome: ${widget.driverName}\nID: ${widget.driverId}',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('OK'),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        SpeedDialChild(
-          child: const Icon(Icons.map, color: Colors.white),
-          backgroundColor: const Color(0xFF00b0f0),
-          label: 'Ver rota',
-          onTap: () => debugPrint('Ver rota clicado'),
-        ),
-        SpeedDialChild(
-          child: const Icon(Icons.chat, color: Colors.white),
-          backgroundColor: const Color(0xFF6C63FF),
-          label: 'Chat',
-          onTap: () {
-            if (_travelId == null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Chat indisponível — aguardando Travel ID'),
+          SpeedDialChild(
+            child: const Icon(Icons.map, color: Colors.white),
+            backgroundColor: const Color(0xFF00b0f0),
+            label: 'Ver rota',
+            onTap: () => debugPrint('Ver rota clicado'),
+          ),
+          SpeedDialChild(
+            child: Stack(
+              fit: StackFit.expand, // <--- CORREÇÃO
+              clipBehavior: Clip.none,
+              children: [
+                const Center(child: Icon(Icons.chat, color: Colors.white)),
+                if (unreadMessagesForThisTrip > 0)
+                  Positioned(
+                    top: -responsiveOffset,
+                    right: -responsiveOffset,
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      constraints:
+                          const BoxConstraints(minWidth: 18, minHeight: 18),
+                      child: Text(
+                        '$unreadMessagesForThisTrip',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            backgroundColor: const Color(0xFF6C63FF),
+            label: 'Chat',
+            onTap: () {
+              if (_travelId == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Chat indisponível — aguardando Travel ID'),
+                  ),
+                );
+                return;
+              }
+              debugPrint("==========================================");
+              debugPrint("PASSO 1: Botão de chat CLICADO na UI.");
+              debugPrint(
+                  "-> Chamando chatSheetOpenedForTrip para a viagem #$_travelId...");
+              Provider.of<PassengerUnreadMessagesProvider>(context,
+                      listen: false)
+                  .chatSheetOpenedForTrip(_travelId!);
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => DraggableScrollableSheet(
+                  controller: dragCtrl,
+                  initialChildSize: 0.75,
+                  minChildSize: 0.75,
+                  maxChildSize: 0.95,
+                  expand: false,
+                  builder: (_, scrollCtrl) => ChatBottomSheet(
+                    scrollController: scrollCtrl,
+                    travelId: _travelId!,
+                    dragController: dragCtrl,
+                  ),
                 ),
-              );
-              return;
-            }
-            showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (_) => DraggableScrollableSheet(
-                controller: dragCtrl,
-                initialChildSize: 0.75,
-                minChildSize: 0.75,
-                maxChildSize: 0.95,
-                expand: false,
-                builder: (_, scrollCtrl) => ChatBottomSheet(
-                  scrollController: scrollCtrl,
-                  travelId: _travelId!,
-                  dragController: dragCtrl,
-                ),
-              ),
-            );
-          },
-        ),
-        SpeedDialChild(
-          child: const Icon(Icons.support_agent, color: Colors.white),
-          backgroundColor: const Color(0xFF4dd0e1),
-          label: 'Emergência',
-          onTap: () => debugPrint('Emergência acionada'),
-        ),
-        if (currentStep == 4) _buildCancelButton(),
-      ],
+              ).whenComplete(() {
+                debugPrint("==========================================");
+                debugPrint("PASSO 4: BottomSheet do chat FOI FECHADO.");
+                debugPrint("-> Chamando chatSheetClosed...");
+                // QUANDO o chat for fechado, avisa o provider.
+                Provider.of<PassengerUnreadMessagesProvider>(context,
+                        listen: false)
+                    .chatSheetClosed();
+              });
+            },
+          ),
+          SpeedDialChild(
+            child: const Icon(Icons.support_agent, color: Colors.white),
+            backgroundColor: const Color(0xFF4dd0e1),
+            label: 'Emergência',
+            onTap: () => debugPrint('Emergência acionada'),
+          ),
+          if (currentStep == 4) _buildCancelButton(),
+        ],
+      ),
     );
   }
 }
