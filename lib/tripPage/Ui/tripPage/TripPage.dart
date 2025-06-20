@@ -308,61 +308,61 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     });
   }
 
-  // Future<void> _drawFullRoute() async {
-  //   try {
-  //     final routeProvider = context.read<RideProvider>();
+  Future<void> _drawFullRoute() async {
+    try {
+      final routeProvider = context.read<RideProvider>();
 
-  //     setState(() => _polylines.clear());
+      setState(() => _polylines.clear());
 
-  //     // ────────────────────────────────────────────────────────────
-  //     //  STEP 4 ▸ motorista → passageiro
-  //     // ────────────────────────────────────────────────────────────
-  //     if (currentStep == 4) {
-  //       await routeProvider.getDriverToPassenger(
-  //         _driverLocation ?? widget.driverLocation,
-  //         widget.passengerLocation,
-  //       );
+      // ────────────────────────────────────────────────────────────
+      //  STEP 4 ▸ motorista → passageiro
+      // ────────────────────────────────────────────────────────────
+      if (currentStep == 4) {
+        await routeProvider.getDriverToPassenger(
+          _driverLocation ?? widget.driverLocation,
+          widget.passengerLocation,
+        );
 
-  //       if (routeProvider.driverToPassenger.isNotEmpty) {
-  //         setState(() {
-  //           _polylines.add(
-  //             Polyline(
-  //               polylineId: const PolylineId('driverToPassenger'),
-  //               points: routeProvider.driverToPassenger,
-  //               width: 5,
-  //               color: const Color(0xFF0a488c), // azul
-  //             ),
-  //           );
-  //         });
-  //       }
-  //     }
+        if (routeProvider.driverToPassenger.isNotEmpty) {
+          setState(() {
+            _polylines.add(
+              Polyline(
+                polylineId: const PolylineId('driverToPassenger'),
+                points: routeProvider.driverToPassenger,
+                width: 5,
+                color: const Color(0xFF0a488c), // azul
+              ),
+            );
+          });
+        }
+      }
 
-  //     // ────────────────────────────────────────────────────────────
-  //     //  STEP 5 ▸ passageiro (no carro) → destino
-  //     // ────────────────────────────────────────────────────────────
-  //     else if (currentStep == 5) {
-  //       await routeProvider.getPassengerToDest(
-  //         _driverLocation ?? widget.driverLocation,
-  //         widget.passengerDestination,
-  //       );
+      // ────────────────────────────────────────────────────────────
+      //  STEP 5 ▸ passageiro (no carro) → destino
+      // ────────────────────────────────────────────────────────────
+      else if (currentStep == 5) {
+        await routeProvider.getPassengerToDest(
+          _driverLocation ?? widget.driverLocation,
+          widget.passengerDestination,
+        );
 
-  //       if (routeProvider.passengerToDestination.isNotEmpty) {
-  //         setState(() {
-  //           _polylines.add(
-  //             Polyline(
-  //               polylineId: const PolylineId('passengerToDestination'),
-  //               points: routeProvider.passengerToDestination,
-  //               width: 5,
-  //               color: const Color(0xFF00b0f0), // ciano
-  //             ),
-  //           );
-  //         });
-  //       }
-  //     }
-  //   } catch (e) {
-  //     debugPrint('[TripPage] Erro ao desenhar rota: $e');
-  //   }
-  // }
+        if (routeProvider.passengerToDestination.isNotEmpty) {
+          setState(() {
+            _polylines.add(
+              Polyline(
+                polylineId: const PolylineId('passengerToDestination'),
+                points: routeProvider.passengerToDestination,
+                width: 5,
+                color: const Color(0xFF00b0f0), // ciano
+              ),
+            );
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('[TripPage] Erro ao desenhar rota: $e');
+    }
+  }
 
   Future<void> _fetchStreetNames() async {
     try {

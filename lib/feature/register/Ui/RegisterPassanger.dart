@@ -1,15 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:sim_card_info/sim_card_info.dart';
-import 'package:syt/register/Ui/widgets/tax_field.dart';
-import 'package:syt/register/data/provider/Validators.dart';
-import 'package:syt/register/Ui/widgets/EmailSuggestions.dart';
-import 'package:syt/register/Ui/widgets/GenderDrop.dart';
-import 'package:syt/register/Ui/widgets/Terms.dart';
-import 'package:syt/register/data/service/RegisterService.dart';
+import 'package:permission_handler/permission_handler.dart' show Permission, PermissionActions, PermissionStatusGetters;
+import 'package:syt/feature/register/Ui/widgets/tax_field.dart';
+import 'package:syt/feature/register/provider/Validators.dart';
+import 'package:syt/feature/register/Ui/widgets/EmailSuggestions.dart';
+import 'package:syt/feature/register/Ui/widgets/GenderDrop.dart';
+import 'package:syt/feature/register/Ui/widgets/Terms.dart';
+import 'package:syt/feature/register/service/RegisterService.dart';
 import 'package:syt/universalWidgets/GradientButton.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'widgets/CustomTextField.dart';
@@ -24,18 +25,14 @@ class RegisterPassenger extends StatefulWidget {
 class _RegisterPassengerState extends State<RegisterPassenger>
     with WidgetsBindingObserver {
   // Controllers
-  final nameController = TextEditingController();
+  final nameController  = TextEditingController();
   final cpfOrNifController = TextEditingController();
   final emailController = TextEditingController();
   final phoneController = TextEditingController();
   final passwordController = TextEditingController();
-  final SimCardInfo _simCardInfo = SimCardInfo();
 
   // Form state
-  String cpfOrNifLabel = 'NIF';
-  bool defaultIsNif = false;
-  bool isManualSelection = false;
-
+  String cpfOrNifLabel = 'NIF';   // default Portugal
   bool nameHasError = false;
   bool cpfOrNifHasError = false;
   bool emailHasError = false;
@@ -49,102 +46,78 @@ class _RegisterPassengerState extends State<RegisterPassenger>
 
   String? emailApiError;
   String? phoneApiError;
-  String _countryIso = 'PT'; // default Portugal
-  int _phoneMaxLength = 9; // default 11 dígitos
-  // final String _simulateCountryIso = 'PT';  descomenta para simular para portugal
+
+  String _countryIso   = 'PT';
+  int    _phoneMaxLength = 9;     // 9 para PT, 11 para BR
 
   @override
   void initState() {
     super.initState();
-    _determineDocumentBySim();
+    _detectCountry();             // locale + fuso + GPS
   }
-  //  Future<void> _determineDocumentBySim() async {
-  //   String countryIso = '';
-  //   try {
-  //     if (_simulateCountryIso.isNotEmpty) {
-  //       // Simulação explícita para testes
-  //       countryIso = _simulateCountryIso;
-  //     } else {
-  //       // Leitura real do SIM
-  //       final status = await Permission.phone.request();
-  //       if (status.isGranted) {
-  //         final simInfos = await _simCardInfo.getSimInfo() ?? [];
-  //         if (simInfos.isNotEmpty) {
-  //           countryIso = simInfos.first.countryIso?.toUpperCase() ?? '';
-  //         }
-  //       } else {
-  //         debugPrint('⚠️ Permissão PHONE negada: $status');
-  //       }
-  //     }
-  //   } on PlatformException catch (e) {
-  //     debugPrint('⚠️ PlatformException ao ler SIM: $e');
-  //   } catch (e) {
-  //     debugPrint('⚠️ erro inesperado ao ler SIM: $e');
-  //   }
 
-  //   setState(() {
-  //     // 'PT' -> NIF, qualquer outro -> CPF
-  //     cpfOrNifLabel = (countryIso == 'PT') ? 'NIF' : 'CPF';
-  //   });
-  //   debugPrint('▶ Country ISO usado: \$countryIso → LABEL: \$cpfOrNifLabel');
-  // }
-  /// Detecta o país pelo SIM card usando sim_card_info, com permissão
-  Future<void> _determineDocumentBySim() async {
-    try {
-      final status = await Permission.phone.request();
-      if (status.isGranted) {
-        final simInfos = await _simCardInfo.getSimInfo() ?? [];
-        if (simInfos.isNotEmpty) {
-          final iso = simInfos.first.countryIso?.toUpperCase() ?? 'BR';
-          setState(() {
-            _countryIso = iso;
-            // Label de documento
-            cpfOrNifLabel = iso == 'PT' ? 'NIF' : 'CPF';
-            // Máximo de dígitos de telefone
-            _phoneMaxLength = iso == 'PT' ? 9 : 11;
-          });
-          debugPrint(
-              '▶ SIM country: $iso → LABEL: $cpfOrNifLabel, PHONE max: $_phoneMaxLength');
-          return;
-        }
-      }
-    } catch (e) {
-      debugPrint('⚠️ erro ao ler SIM: $e');
+  // ========= País: locale → fuso horário → GPS =========
+  Future<void> _detectCountry() async {
+    String iso = 'PT';
+
+    // 1) Locale (ex.: pt_BR)
+    final locale = Platform.localeName;
+    if (locale.endsWith('BR')) iso = 'BR';
+
+    // 2) Fuso horário (UTC-2 a UTC-5 = Brasil)
+    if (iso == 'PT') {
+      final off = DateTime.now().timeZoneOffset.inHours;
+      if (off <= -2 && off >= -5) iso = 'BR';
     }
-    // Fallback se algo deu errado
+
+    // 3) GPS
+    if (iso == 'PT') {
+      try {
+        final perm = await Permission.locationWhenInUse.request();
+        if (perm.isGranted) {
+          final pos = await Geolocator.getCurrentPosition();
+          final place = (await placemarkFromCoordinates(
+                  pos.latitude, pos.longitude))
+              .first;
+          if (place.isoCountryCode?.toUpperCase() == 'BR') iso = 'BR';
+        }
+      } catch (_) {}
+    }
+
     setState(() {
-      _countryIso = 'PT';
-      cpfOrNifLabel = 'NIF';
-      _phoneMaxLength = 9;
+      _countryIso     = iso;
+      cpfOrNifLabel   = iso == 'PT' ? 'NIF' : 'CPF';
+      _phoneMaxLength = iso == 'PT' ? 9 : 11;
     });
+
+    debugPrint('País detectado (locale/fuso/GPS): $iso');
   }
 
+  // ========= Validação local =========
   void _validateFields() {
     setState(() {
       nameHasError = nameController.text.trim().isEmpty;
+
       cpfOrNifHasError = cpfOrNifController.text.trim().isEmpty ||
-          (cpfOrNifLabel == 'CPF' &&
-              !Validators.validateCPF(cpfOrNifController.text.trim())) ||
-          (cpfOrNifLabel == 'NIF' &&
-              !Validators.validateNIF(cpfOrNifController.text.trim()));
+          (cpfOrNifLabel == 'CPF'
+              ? !Validators.validateCPF(cpfOrNifController.text.trim())
+              : !Validators.validateNIF(cpfOrNifController.text.trim()));
+
       emailHasError = emailController.text.trim().isEmpty ||
           !Validators.validateEmail(emailController.text.trim());
 
-      final phoneText = phoneController.text.trim();
-      phoneHasError =
-          // verifica comprimento exato conforme país
-          phoneText.length != _phoneMaxLength ||
-              // e também passa o ISO para a validação, se você mantiver essa lógica aí
-              !Validators.validatePhoneNumber(phoneText, _countryIso);
+      phoneHasError = !Validators.validatePhoneNumber(
+          phoneController.text.trim(), cpfOrNifLabel);
 
       passwordHasError = passwordController.text.trim().isEmpty;
       genderHasError = selectedGender == null || selectedGender!.isEmpty;
 
-      if (emailHasError) emailApiError = null;
-      if (phoneHasError) phoneApiError = null;
+      if (emailHasError)  emailApiError = null;
+      if (phoneHasError)  phoneApiError = null;
     });
   }
 
+  // ========= Formatação internacional (+55 / +351) =========
   String _formatPhoneNumber(String phone) {
     final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     if (!phone.startsWith('+')) {
@@ -154,29 +127,19 @@ class _RegisterPassengerState extends State<RegisterPassenger>
     return phone;
   }
 
+  // ========= Chamada de registro =========
   Future<void> _register() async {
     _validateFields();
-    if ([
-      nameHasError,
-      cpfOrNifHasError,
-      emailHasError,
-      phoneHasError,
-      passwordHasError,
-      genderHasError
-    ].any((e) => e)) {
-      return;
-    }
+    if ([nameHasError, cpfOrNifHasError, emailHasError, phoneHasError,
+         passwordHasError, genderHasError].any((e) => e)) return;
+
     if (!termsAccepted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Você precisa aceitar os Termos de Uso.')));
+        content: Text('Você precisa aceitar os Termos de Uso.')));
       return;
     }
 
-    setState(() {
-      isLoading = true;
-      emailApiError = null;
-      phoneApiError = null;
-    });
+    setState(() { isLoading = true; emailApiError = phoneApiError = null; });
 
     try {
       final result = await RegisterService.registerUser(
@@ -188,51 +151,43 @@ class _RegisterPassengerState extends State<RegisterPassenger>
         phoneNumber: _formatPhoneNumber(phoneController.text.trim()),
         tax_identification: cpfOrNifController.text.trim(),
       );
+
       if (result['success']) {
         Navigator.pop(context);
       } else {
+        // mapeia erros da API
         final errors = <String, List<String>>{};
         if (result.containsKey('email')) {
           errors['email'] = List<String>.from(result['email']);
         }
         if (result['errors'] is Map) {
           final e = result['errors'] as Map;
-          if (e['email'] != null) {
-            errors
-                .putIfAbsent('email', () => [])
-                .addAll(List<String>.from(e['email']));
-          }
-          if (e['phone_number'] != null) {
-            errors
-                .putIfAbsent('phone_number', () => [])
-                .addAll(List<String>.from(e['phone_number']));
-          }
+          if (e['email']        != null) errors['email']        = List<String>.from(e['email']);
+          if (e['phone_number'] != null) errors['phone_number'] = List<String>.from(e['phone_number']);
         }
         if (result.containsKey('phone_number')) {
-          errors
-              .putIfAbsent('phone_number', () => [])
-              .addAll(List<String>.from(result['phone_number']));
+          errors['phone_number'] = List<String>.from(result['phone_number']);
         }
 
         setState(() {
           emailApiError = errors['email']?.join('\n');
-          emailHasError = emailApiError != null;
           phoneApiError = errors['phone_number']?.join('\n');
+          emailHasError = emailApiError  != null;
           phoneHasError = phoneApiError != null;
         });
       }
     } catch (e) {
-      debugPrint('Erro geral no registro: \$e');
+      debugPrint('Erro geral no registro: $e');
     } finally {
       setState(() => isLoading = false);
     }
   }
 
+  // ========= UI =========
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context).size;
-    final double padding = media.width * 0.05;
-    final double spacing = media.height * 0.02;
+    final spacing = MediaQuery.of(context).size.height * 0.02;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Cadastro')),
       body: SingleChildScrollView(
@@ -245,7 +200,7 @@ class _RegisterPassengerState extends State<RegisterPassenger>
               controller: nameController,
               hasError: nameHasError,
               errorMessage: 'Campo obrigatório',
-              onChanged: (v) => setState(() => nameHasError = v.trim().isEmpty),
+              onChanged: (_) => _validateFields(),
             ),
             SizedBox(height: spacing),
             TaxField(
@@ -253,7 +208,8 @@ class _RegisterPassengerState extends State<RegisterPassenger>
               controller: cpfOrNifController,
               hasError: cpfOrNifHasError,
               errorMessage: cpfOrNifHasError
-                  ? (cpfOrNifLabel == 'CPF' ? 'CPF inválido.' : 'NIF inválido.')
+                  ? (cpfOrNifLabel == 'CPF'
+                      ? 'CPF inválido.' : 'NIF inválido.')
                   : null,
               onChanged: (_) => _validateFields(),
             ),
@@ -277,7 +233,7 @@ class _RegisterPassengerState extends State<RegisterPassenger>
               hasError: phoneHasError || phoneApiError != null,
               errorMessage: phoneApiError ??
                   (phoneHasError
-                      ? 'Número de telefone deve ter $_phoneMaxLength dígitos.'
+                      ? 'Número deve ter $_phoneMaxLength dígitos.'
                       : null),
               inputFormatters: [
                 FilteringTextInputFormatter.digitsOnly,
@@ -293,10 +249,9 @@ class _RegisterPassengerState extends State<RegisterPassenger>
               errorMessage: 'Campo obrigatório',
               obscureText: true,
               inputFormatters: [
-                FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                FilteringTextInputFormatter.deny(RegExp(r'\\s')),
               ],
-              onChanged: (_) => setState(() =>
-                  passwordHasError = passwordController.text.trim().isEmpty),
+              onChanged: (_) => _validateFields(),
             ),
             SizedBox(height: spacing),
             TermsAndConditions(

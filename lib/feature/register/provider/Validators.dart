@@ -55,21 +55,12 @@ class Validators {
     return int.parse(nif[8]) == verifier;
   }
 
-  static bool validatePhoneNumber(String phoneNumber, String cpfOrNifLabel) {
-  // Remove caracteres não numéricos
-  phoneNumber = phoneNumber.replaceAll(RegExp(r'\D'), '');
-
-  if (cpfOrNifLabel == "CPF") {
-    // Brasil: número deve ter exatamente 11 dígitos
-    return phoneNumber.length == 11;
-  } else if (cpfOrNifLabel == "NIF") {
-    // Portugal: número deve ter exatamente 9 dígitos
-    return phoneNumber.length == 9;
+  static bool validatePhoneNumber(String digits, String label) {
+    digits = digits.replaceAll(RegExp(r'\\D'), '');
+    return label == 'CPF'
+        ? digits.length >= 8 && digits.length <= 11 // Brasil
+        : digits.length == 9; // Portugal
   }
-
-  return false; // Caso não seja CPF nem NIF
-}
-
 
   static String formatPhoneNumber(String phoneNumber, String cpfOrNifLabel) {
     // Remove caracteres não numéricos
