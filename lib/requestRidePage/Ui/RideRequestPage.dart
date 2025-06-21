@@ -475,6 +475,7 @@ class _RideRequestPageState extends State<RideRequestPage>
                     rideProvider.polylines, // Garante que a rota seja exibida
 
                 circles: rideProvider.circles,
+                myLocationButtonEnabled: false, //  ← remove o botão padrão
 
                 myLocationEnabled: true, // Garante que os círculos apareçam
 

@@ -1,4 +1,4 @@
-// Local: lib/chat/data/provider/passenger_chat_orchestrator.dart (NOME SUGERIDO)
+// lib/chat/data/provider/passenger_chat_orchestrator.dart
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
@@ -10,103 +10,100 @@ import 'package:syt/notifications/data/models/notifications_persistent.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/universalServices/TokenService.dart';
 
-/// Orquestra os listeners de chat em segundo plano para o PASSAGEIRO,
-/// espelhando a arquitetura do motorista.
+/// Orquestra os listeners de chat em segundo plano para o PASSAGEIRO.
+///
+/// Padrão **singleton**: só existe UMA instância no app.
+/// Use ChangeNotifierProvider.value para expor [_instance] na árvore.
 class PassengerChatOrchestrator with ChangeNotifier {
-  // Apenas uma assinatura para o stream mestre
+  /* ───────────────────────── SINGLETON ───────────────────────── */
+  PassengerChatOrchestrator._internal();
+  static final PassengerChatOrchestrator _instance =
+      PassengerChatOrchestrator._internal();
+  factory PassengerChatOrchestrator() => _instance;
+
+  /* ──────────────────────── Propriedades ─────────────────────── */
   StreamSubscription? _masterSubscription;
   bool _isInitialized = false;
 
-  // Cache para guardar dados das viagens (como o nome do motorista)
+  // Cache com dados das viagens (ex.: nome do motorista)
   final Map<int, Map<String, dynamic>> _tripDataCache = {};
 
-  // Dependências
+  // Dependências injetadas
   PassengerUnreadMessagesProvider? _unreadMessagesProvider;
   String? _currentUserEmail;
   Box<AppNotification>? _notificationsBox;
 
-  /// Inicializa o serviço, deve ser chamado apenas uma vez.
+  /* ────────────────────────── INIT ───────────────────────────── */
+  /// Chame uma única vez depois de criar o Provider.
   Future<void> initialize({
     required PassengerUnreadMessagesProvider unreadProvider,
     required Box<AppNotification> notificationsBox,
   }) async {
-    if (_isInitialized) return;
+    if (_isInitialized) return; // já feito
 
     _unreadMessagesProvider = unreadProvider;
     _notificationsBox = notificationsBox;
     _isInitialized = true;
 
-    debugPrint("[PassengerChatOrchestrator] Inicializando...");
+    debugPrint('[PassengerChatOrchestrator] Inicializando...');
     await _setupAllListeners();
   }
 
-  /// Configura o listener mestre para todas as mensagens de chat.
+  /* ─────────────────── Configura listeners ───────────────────── */
   Future<void> _setupAllListeners() async {
     _currentUserEmail ??= await TokenService.getLoggedInUserEmail();
     if (_currentUserEmail == null) {
-      debugPrint("[PassengerChatOrchestrator] Email do usuário não encontrado. Abortando.");
+      debugPrint('[PassengerChatOrchestrator] Email não encontrado.');
       return;
     }
 
-    // 1. Pega o histórico de viagens para popular o cache
+    /* 1. Preenche cache de viagens */
     final history = await HistoryService.getTravelHistory() ?? [];
-    for (var tripData in history) {
-      final data = tripData as Map<String, dynamic>;
-      final travelId = data['travel_id'] as int?;
-      if (travelId != null) {
-        _tripDataCache[travelId] = data;
-      }
+    for (final trip in history) {
+      final travelId = trip['travel_id'] as int?;
+      if (travelId != null) _tripDataCache[travelId] = Map<String, dynamic>.from(trip);
     }
-    debugPrint("[PassengerChatOrchestrator] Cache de dados de viagem populado com ${_tripDataCache.length} registros.");
+    debugPrint('[PassengerChatOrchestrator] Cache com ${_tripDataCache.length} viagens.');
 
-    // (Opcional) Você pode manter a lógica de sincronização de histórico via REST aqui se desejar
-    // for (var trip in _tripDataCache.values) {
-    //   await _syncChatHistoryForTravel(trip);
-    // }
-
-    // 2. Cancela qualquer listener antigo para evitar duplicatas
+    /* 2. Cancela listener anterior (se existir) */
     await _masterSubscription?.cancel();
 
-    // 3. Cria UM ÚNICO LISTENER para o stream mestre de mensagens
-    _masterSubscription = PassengerChatManager.allMessagesStream.listen(_handleMessage);
-    debugPrint("[PassengerChatOrchestrator] Listener mestre configurado. Ouvindo todas as mensagens do passageiro.");
+    /* 3. Cria UM único listener no stream mestre */
+    _masterSubscription =
+        PassengerChatManager.allMessagesStream.listen(_handleMessage);
+    debugPrint('[PassengerChatOrchestrator] Listener mestre configurado.');
 
-    // 4. Manda o Manager abrir todas as conexões de WebSocket necessárias
+    /* 4. Abre/conserva WebSockets relevantes */
     await PassengerChatManager.openAllActive();
   }
 
-  /// Função única que trata TODAS as mensagens recebidas pelo WebSocket.
+  /* ────────────── Tratamento de cada mensagem ──────────────── */
   void _handleMessage(ChatMessagePayload payload) {
-    final int travelId = payload.travelId;
+    final travelId = payload.travelId;
 
-    if (_unreadMessagesProvider == null || _currentUserEmail == null) {
-      debugPrint("[PassengerChatOrchestrator] Dependências não prontas. Ignorando mensagem.");
+    if (_unreadMessagesProvider == null || _currentUserEmail == null) return;
+
+    // Ignora mensagens enviadas pelo próprio passageiro
+    if (payload.senderId?.toLowerCase() == _currentUserEmail!.toLowerCase()) {
       return;
     }
 
-    // Verifica se a mensagem é do próprio usuário (passageiro)
-    final bool isSelfMessage = payload.senderId?.toLowerCase() == _currentUserEmail!.toLowerCase();
-    if (isSelfMessage) {
-      return; // Ignora mensagens do próprio usuário
-    }
+    // Se o chat dessa viagem já está aberto na tela, não notifica
+    if (_unreadMessagesProvider!.openedChatSheetId == travelId) return;
 
-    // Verifica se o chat para esta viagem já está aberto na tela
-    if (_unreadMessagesProvider!.openedChatSheetId == travelId) {
-      return; // Não mostra notificação se o usuário já está vendo a conversa
-    }
-    
-    debugPrint("[PassengerChatOrchestrator] Mensagem recebida para viagem #$travelId. Processando notificação.");
+    debugPrint('[PassengerChatOrchestrator] Nova mensagem (#$travelId).');
 
-    // Incrementa o contador de mensagens não lidas
+    /* 1. Incrementa contador */
     _unreadMessagesProvider!.incrementUnreadCount(travelId);
 
-    // Busca o nome do motorista no cache
-    final String chatName = (_tripDataCache[travelId]?['driver_name'] as String?) ?? 'Viagem #$travelId';
+    /* 2. Prepara e persiste notificação */
+    final chatName =
+        (_tripDataCache[travelId]?['driver_name'] as String?) ?? 'Viagem #$travelId';
 
-    // Cria e salva a notificação no Hive (para a tela de notificações)
     final newNotification = AppNotification(
-      id: "${payload.timestamp?.millisecondsSinceEpoch ?? DateTime.now().millisecondsSinceEpoch}_ws_passenger_$travelId",
-      title: "$chatName (Viagem #$travelId)",
+      id:
+          '${payload.timestamp?.millisecondsSinceEpoch ?? DateTime.now().millisecondsSinceEpoch}_ws_passenger_$travelId',
+      title: '$chatName (Viagem #$travelId)',
       body: payload.text,
       timestamp: payload.timestamp ?? DateTime.now(),
       type: 'chat_websocket_passenger',
@@ -115,23 +112,24 @@ class PassengerChatOrchestrator with ChangeNotifier {
     );
     _notificationsBox?.put(newNotification.id, newNotification);
 
-    // Dispara a notificação PUSH
+    /* 3. Notificação push */
     NotificationService.showNotification(
       id: travelId,
       title: newNotification.title,
       body: newNotification.body,
-      payload: '{"type": "chat_passenger", "travel_id": $travelId}',
+      payload: '{"type":"chat_passenger","travel_id":$travelId}',
       channelId: 'passenger_chat_messages',
       channelName: 'Mensagens de Viagem (Passageiro)',
-      threadIdentifier: "chat_passenger_$travelId",
+      threadIdentifier: 'chat_passenger_$travelId',
     );
   }
 
+  /* ───────────────────────── Clean-up ───────────────────────── */
   @override
   void dispose() {
-    debugPrint("[PassengerChatOrchestrator] dispose() chamado.");
+    debugPrint('[PassengerChatOrchestrator] dispose() chamado.');
     _masterSubscription?.cancel();
-    _isInitialized = false;
+    _isInitialized = false; // caso precise reinicializar manualmente
     super.dispose();
   }
 }

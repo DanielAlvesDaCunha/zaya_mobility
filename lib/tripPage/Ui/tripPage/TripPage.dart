@@ -124,7 +124,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       ),
     );
 
-    // _drawFullRoute();
+    _drawFullRoute();
 
     // Centraliza o mapa na localização do passageiro, se possível
     if (_mapController != null) {
@@ -500,7 +500,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             if (_lastRouteOrigin == null ||
                 calculateDistance(_lastRouteOrigin!, newLoc) >= 20) {
               _lastRouteOrigin = newLoc;
-              // await _drawFullRoute();
+              await _drawFullRoute();
             }
           }
           _checkDriverDistance(newLoc, widget.passengerLocation);
