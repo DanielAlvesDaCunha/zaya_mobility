@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:syt/forgetPassword/Ui/ForgetPassword.dart';
 import 'package:syt/login/data/service/LoginService.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
-import 'package:syt/register/Ui/RegisterPassanger.dart';
+import 'package:syt/feature/register/Ui/RegisterPassanger.dart';
 import 'package:syt/universalServices/TokenService.dart';
 import 'package:url_launcher/url_launcher.dart';
 

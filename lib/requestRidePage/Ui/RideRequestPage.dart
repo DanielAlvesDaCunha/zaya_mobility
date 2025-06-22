@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
@@ -254,11 +255,12 @@ class _RideRequestPageState extends State<RideRequestPage>
     debugPrint(
         "[RideRequestPage] _editLocation(isOrigin=$isOrigin) chamado...");
     final provider = Provider.of<RideProvider>(context, listen: false);
-    LatLng initialEditLocation = isOrigin
-        ? (provider.originPosition ?? _logic.initialPosition ?? LatLng(0, 0))
-        : (provider.destinationPosition ??
-            _logic.initialPosition ??
-            LatLng(0, 0));
+
+    // 1) Salva texto atual para possível restauração (UI)
+    final oldText =
+        isOrigin ? _originController.text : _destinationController.text;
+
+    // 2) Abre a tela de edição no mapa --------------------------------------------------
     await _logic.editLocation(
       isOrigin: isOrigin,
       originController: _originController,
@@ -269,51 +271,91 @@ class _RideRequestPageState extends State<RideRequestPage>
         title: title,
       ),
     );
+
+    // 3) Se o usuário cancelou, restaura texto/câmera/rota e encerra ----------
     if (_logic.updatedPosition == null) {
-      debugPrint(
-          "[RideRequestPage] Edição cancelada ou falhou em obter updatedPosition.");
+      setState(() {
+        if (isOrigin) {
+          _originController.text = oldText;
+        } else {
+          _destinationController.text = oldText;
+        }
+      });
+      await provider.restoreMapState();
       return;
     }
+
+    // 4) Captura localização atual para verificação de distância --------------
     try {
-      Position currentGeoPos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
-      _logic.initialPosition =
-          LatLng(currentGeoPos.latitude, currentGeoPos.longitude);
-    } catch (e) {
-      debugPrint(
-          "[RideRequestPage] Erro ao obter posição atual para confirmIfFar: $e");
-    }
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+      _logic.initialPosition = LatLng(pos.latitude, pos.longitude);
+    } catch (_) {}
+
+    // 5) Confirma se o ponto escolhido está muito longe -----------------------
     if (_logic.initialPosition != null) {
-      final continuar = await confirmIfFar(
+      final ok = await confirmIfFar(
         context: context,
         currentLocation: _logic.initialPosition!,
         chosenPoint: _logic.updatedPosition!,
       );
-      if (!continuar) return;
+      if (!ok) {
+        // usuário desistiu ➜ restaura UI/estado e sai
+        setState(() {
+          if (isOrigin) {
+            _originController.text = oldText;
+          } else {
+            _destinationController.text = oldText;
+          }
+        });
+        await provider.restoreMapState();
+        return;
+      }
     }
+
+    // 6) Persiste a nova posição no provider ----------------------------------
     if (isOrigin) {
       provider.originPosition = _logic.updatedPosition;
-      if (mounted)
-        _originController.text = await _logic.getAddressFromLatLng(
-            _logic.updatedPosition!.latitude,
-            _logic.updatedPosition!.longitude);
     } else {
       provider.destinationPosition = _logic.updatedPosition;
-      if (mounted)
-        _destinationController.text = await _logic.getAddressFromLatLng(
-            _logic.updatedPosition!.latitude,
-            _logic.updatedPosition!.longitude);
     }
-    if (provider.originPosition != null)
-      _logic.originPosition = provider.originPosition;
-    if (provider.destinationPosition != null)
-      _logic.destinationPosition = provider.destinationPosition;
+
+    // 7) Reverse‑geocode para preencher o TextField ---------------------------
+    try {
+      final coords = _logic.updatedPosition!;
+      final placemarks = await placemarkFromCoordinates(
+        coords.latitude,
+        coords.longitude,
+      );
+      if (placemarks.isNotEmpty) {
+        final p = placemarks.first;
+        final formatted = '${p.street}, ${p.subLocality}, ${p.locality}';
+        setState(() {
+          if (isOrigin) {
+            _originController.text = formatted;
+          } else {
+            _destinationController.text = formatted;
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint("Reverse‑geocode pós‑edit falhou: $e");
+    }
+
+    // 8) Sincroniza lógica interna de rota ------------------------------------
+    _logic
+      ..originPosition = provider.originPosition
+      ..destinationPosition = provider.destinationPosition;
+
+    // 9) Atualiza o mapa -------------------------------------------------------
     if (provider.originPosition != null &&
         provider.destinationPosition != null) {
       await provider.restoreMapState();
     } else {
       await provider.updateMarkersAndCircles();
     }
+
     _checkAndUpdateLocationsReady();
   }
 
@@ -512,11 +554,14 @@ class _RideRequestPageState extends State<RideRequestPage>
                 await currentProvider.initializeRealTimeLocation();
 
                 if (currentProvider.originPosition != null) {
-                  if (mounted)
-                    _originController.text = await _logic.getAddressFromLatLng(
-                        currentProvider.originPosition!.latitude,
-                        currentProvider.originPosition!
-                            .longitude); // Atualiza o campo de texto
+                  final pos = currentProvider.originPosition!;
+                  final placemarks = await placemarkFromCoordinates(
+                      pos.latitude, pos.longitude);
+                  if (placemarks.isNotEmpty) {
+                    final p = placemarks.first;
+                    _originController.text =
+                        '${p.street}, ${p.subLocality}, ${p.locality}';
+                  } // Atualiza o campo de texto
 
                   currentProvider.mapController?.animateCamera(
                     CameraUpdate.newLatLngZoom(
