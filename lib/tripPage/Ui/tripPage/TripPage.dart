@@ -75,7 +75,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
   int currentStep = 4; // 4: aguardando confirmação ou andamento da corrida
   bool _autoCenter = true;
-
+  
   AnimationController? _driverAnimationController;
   late AnimationController _blinkController;
   late Animation<double> _opacityAnimation;
@@ -619,7 +619,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       if (mounted) setState(() => _avatar = img);
     }
   }
-
+  
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
@@ -632,6 +632,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     // 3. Calcula o offset responsivo
     final double responsiveOffset = size.width * 0.01;
     final double responsiveHeight = size.height * 0.1;
+    
     return WillPopScope(
       // Retornar false ➜ não deixa sair desta tela
       onWillPop: () async => false,

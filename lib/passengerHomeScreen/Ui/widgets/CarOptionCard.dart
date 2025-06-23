@@ -2,83 +2,109 @@ import 'package:flutter/material.dart';
 
 class CarOptionsList extends StatelessWidget {
   final String selectedCar;
-  final Function(String) onSelectCar;
+  final void Function(String) onSelectCar;
   final Size size;
 
   const CarOptionsList({
-    Key? key,
+    super.key,
     required this.selectedCar,
     required this.onSelectCar,
     required this.size,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
+    // Tabela com ícones Material
     final carOptions = [
-      {'name': 'SytMob', 'description': '4 lugares', 'icon': Icons.directions_car},
-      {'name': 'SytComf', 'description': 'Luxo', 'icon': Icons.car_rental},
       {
-        'name': 'SytPlus',
+        'name'       : 'SytMob',
+        'description': '4 lugares',
+        'icon'       : Icons.directions_car_filled,   // carro “cheio”
+      },
+      {
+        'name'       : 'SytComf',
+        'description': 'Luxo',
+        'icon'       : Icons.car_rental,              // “RENT”
+      },
+      {
+        'name'       : 'SytPlus',
         'description': '7 lugares',
-        'icon': Icons.airline_seat_recline_extra
+        'icon'       : Icons.directions_car_rounded,  // cantos soft
       },
-      
       {
-        'name': 'SytGreen',
+        'name'       : 'SytGreen',
         'description': 'Elétricos',
-        'icon': Icons.electric_car
+        'icon'       : Icons.electric_car,            // plug
       },
       {
-        'name': 'SytLux',
+        'name'       : 'SytLux',
         'description': 'Confortáveis',
-        'icon': Icons.event_seat
+        'icon'       : Icons.time_to_leave,           // alias drive_eta
       },
     ];
 
-    return Container(
-      height: size.height * 0.12,
-      child: ListView(
+    final cardWidth  = size.width * 0.24; // 24 % da largura
+    final cardHeight = size.height * 0.14;
+    final cardRadius = size.width  * 0.07;
+    final iconSide   = size.width  * 0.12; // ⬅ tamanho do ícone
+
+    return SizedBox(
+      height: cardHeight,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        children: carOptions.map((car) {
-          final isSelected =
-              car['name'].toString().toLowerCase() == selectedCar.toLowerCase();
+        padding: EdgeInsets.symmetric(horizontal: size.width * 0.04),
+        separatorBuilder: (_, __) => SizedBox(width: size.width * 0.035),
+        itemCount: carOptions.length,
+        itemBuilder: (_, index) {
+          final car        = carOptions[index];
+          final isSelected = car['name'].toString().toLowerCase() ==
+                             selectedCar.toLowerCase();
+
           return GestureDetector(
-            onTap: () {
-              if (selectedCar.toLowerCase() == car['name'].toString().toLowerCase()) {
-                // Desmarcar o carro selecionado
-                onSelectCar('');
-                print('Carro desmarcado: ${car['name']}');
-              } else {
-                // Selecionar um novo carro
-                onSelectCar(car['name'] as String);
-                print('Carro selecionado: ${car['name']}');
-              }
-            },
+            onTap: () => onSelectCar(isSelected ? '' : car['name'] as String),
             child: Container(
-              width: size.width * 0.25,
-              margin: EdgeInsets.symmetric(horizontal: size.width * 0.02),
+              width: cardWidth,
               decoration: BoxDecoration(
                 color: isSelected ? Colors.blue : Colors.grey[200],
-                borderRadius: BorderRadius.circular(size.width * 0.07),
+                borderRadius: BorderRadius.circular(cardRadius),
               ),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    car['icon'] as IconData,
-                    size: size.width * 0.08,
-                    color: isSelected ? Colors.white : Colors.black,
+                  // Metade superior – Ícone centralizado
+                  Expanded(
+                    flex: 5,
+                    child: Center(
+                      child: Icon(
+                        car['icon'] as IconData,
+                        size: iconSide,
+                        color: isSelected ? Colors.white : Colors.black,
+                      ),
+                    ),
                   ),
-                  SizedBox(height: size.height * 0.01),
-                  Text(car['name'] as String,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  Text(car['description'] as String,
-                      style: const TextStyle(fontSize: 12)),
+                  // Metade inferior – Textos
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          car['name'] as String,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          car['description'] as String,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
           );
-        }).toList(),
+        },
       ),
     );
   }
