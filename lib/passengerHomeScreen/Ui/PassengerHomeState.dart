@@ -422,316 +422,246 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final bool isCarSelected = _selectedCar.isNotEmpty;
-    bool _isRequesting = false; // nova flag de controle
-    final unreadCount =
-        context.watch<PassengerUnreadMessagesProvider>().totalUnreadMessages;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
-    final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
-    final int totalUnreadCount = unreadProvider.totalUnreadMessages;
-    final alturaDoPainelInferior = screenHeight * 0.435;
-    final espacamento = 16.0;
+Widget build(BuildContext context) {
+  final bool isCarSelected = _selectedCar.isNotEmpty;
+  bool _isRequesting = false; // nova flag de controle
+  final unreadCount =
+      context.watch<PassengerUnreadMessagesProvider>().totalUnreadMessages;
+  final screenWidth = MediaQuery.of(context).size.width;
+  final screenHeight = MediaQuery.of(context).size.height;
+  final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
+  final int totalUnreadCount = unreadProvider.totalUnreadMessages;
+  final alturaDoPainelInferior = screenHeight * 0.435;
+  final espacamento = 16.0;
 
-    return WillPopScope(
-      // Retornando `false` faz com que o pop seja bloqueado:
-      onWillPop: () async => false,
-      child: Scaffold(
-        key: _scaffoldKey,
-        drawer: SizedBox(
-          width: screenWidth * 0.7,
-          child: Drawer(
-            backgroundColor: Colors.transparent,
-            child: Column(
-              children: [
-                Expanded(
-                  child: Container(
-                    color: Colors.white,
-                    child: _isOnMainMenu
-                        ? DrawerConfig(onSettingsTap: _navigateToSettings)
-                        : _isOnSettingsPage
-                            ? SettingsMenu(
-                                onBackTap: _navigateBackToMainMenu,
-                                onTravelRadiusTap: () {
-                                  Navigator.pop(context);
-                                },
-                              )
-                            : const SizedBox.shrink(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        body: GestureDetector(
-          onTap: _removeOverlay, // Fecha o overlay se tocar fora
-          child: Stack(
+  return WillPopScope(
+    // Retornando `false` faz com que o pop seja bloqueado:
+    onWillPop: () async => false,
+    child: Scaffold(
+      key: _scaffoldKey,
+      drawer: SizedBox(
+        width: screenWidth * 0.7,
+        child: Drawer(
+          backgroundColor: Colors.transparent,
+          child: Column(
             children: [
-              // 1. O GoogleMap fica na camada de baixo
-              GoogleMap(
-                initialCameraPosition: CameraPosition(
-                  target: _currentPosition,
-                  zoom: _defaultZoom,
-                ),
-                myLocationEnabled: _locationGranted,
-                myLocationButtonEnabled: false, // 🔴 Corretamente desativado
-                markers: _markers,
-                onMapCreated: (controller) {
-                  _mapController = controller;
-              // 1. O GoogleMap fica na camada de baixo
-              GoogleMap(
-                initialCameraPosition: CameraPosition(
-                  target: _currentPosition,
-                  zoom: _defaultZoom,
-                ),
-                myLocationEnabled: _locationGranted,
-                myLocationButtonEnabled: false, // 🔴 Corretamente desativado
-                markers: _markers,
-                onMapCreated: (controller) {
-                  _mapController = controller;
-
-                  // 🚀 avisa que o mapa está pronto
-                  if (!_mapReady.isCompleted) {
-                    _mapReady.complete(controller);
-                  }
-                  // 🚀 avisa que o mapa está pronto
-                  if (!_mapReady.isCompleted) {
-                    _mapReady.complete(controller);
-                  }
-
-                  // (opcional) se já tiver _currentPosition atualizado, reposiciona
-                  if (_currentPosition != null &&
-                      _currentPosition != const LatLng(0, 0)) {
-                    _mapController!.moveCamera(
-                      CameraUpdate.newLatLngZoom(
-                          _currentPosition, _defaultZoom),
-                    );
-                  }
-                },
-                onTap: _onMapTap,
-              );
-
-              // 2. O Positioned com o botão fica na camada de cima
-
-              // 👇 HamburgerWithBadge no canto superior esquerdo
-              Positioned(
-                top: 40,
-                left: 15,
-                child: HamburgerWithBadge(
-                  unreadCount: unreadCount,
-                  onTap: () => _scaffoldKey.currentState!.openDrawer(),
-                ),
-              );
-
-                  // (opcional) se já tiver _currentPosition atualizado, reposiciona
-                  if (_currentPosition != null &&
-                      _currentPosition != const LatLng(0, 0)) {
-                    _mapController!.moveCamera(
-                      CameraUpdate.newLatLngZoom(
-                          _currentPosition, _defaultZoom),
-                    );
-                  }
-                },
-                onTap: _onMapTap,
-              ),
-
-              // 2. O Positioned com o botão fica na camada de cima
-
-              // 👇 HamburgerWithBadge no canto superior esquerdo
-              Positioned(
-                top: 40,
-                left: 15,
-                child: HamburgerWithBadge(
-                  unreadCount: unreadCount,
-                  onTap: () => _scaffoldKey.currentState!.openDrawer(),
-                ),
-              ),
-
-              // 3) Conteúdo do rodapé (CarOptionsList + AddressInput + DestinationsList)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
+              Expanded(
                 child: Container(
-                  // Reduzi o padding vertical para aproximar mais o conteúdo
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
-                        blurRadius: 5,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                    borderRadius: BorderRadius.circular(12.0),
-                  ),
-                  child: Column(
-                    mainAxisSize:
-                        MainAxisSize.min, // só ocupa o espaço necessário
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CarOptionsList(
-                        selectedCar: _selectedCar,
-                        onSelectCar: (car) {
-                          setState(() {
-                            _selectedCar = (_selectedCar != car) ? car : '';
-                          });
-                        },
-                        size: MediaQuery.of(context).size,
-                      ),
-                      // Reduzi o SizedBox de 8 para 4
-                      const SizedBox(height: 4),
-                      AddressInput(
-                        controller: _addressController,
-                        onSubmitted: (address) async {
-                          if (address.isNotEmpty) {
-                            final coords =
-                                await _getCoordinatesFromAddress(address);
-                            if (coords != null) {
-                              debugPrint("Coordenadas do destino: $coords");
-                              setState(() {
-                                _selectedDestination = coords; // Atualize aqui
-                              });
-                            }
-                          }
-                        },
-                        onDismiss: () {
-                          debugPrint("Overlay de sugestões foi fechado");
-                        },
-                        size: MediaQuery.of(context).size,
-                        apiKey: dotenv.env['TOMTOM_API_KEY'] ?? '',
-                      ),
-                      const SizedBox(height: 4),
-                      DestinationsList(
-                        controller: _addressController,
-                        onSelectDestination: (destination) {
-                          setState(() {
-                            _addressController.text = destination;
-                          });
-                        },
-                        size: MediaQuery.of(context).size,
-                        scaffoldKey: _scaffoldKey,
-                        onSettingsTap: _openDrawerWithSettings,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: alturaDoPainelInferior +
-                    espacamento, // Usa o valor calculado
-                right: screenWidth * 0.01, // 5% da largura da tela
-                child: FloatingActionButton(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.blue,
-                  mini: true,
-                  onPressed: () {
-                    if (_mapController != null && _currentPosition != null) {
-                      _mapController!.animateCamera(
-                        CameraUpdate.newLatLngZoom(
-                            _currentPosition, _defaultZoom),
-                      );
-                    }
-                  },
-                  child: const Icon(Icons.my_location),
-                ),
-              ),
-              Positioned(
-                bottom: alturaDoPainelInferior +
-                    espacamento, // Usa o valor calculado
-                right: screenWidth * 0.01, // 5% da largura da tela
-                child: FloatingActionButton(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.blue,
-                  mini: true,
-                  onPressed: () {
-                    if (_mapController != null && _currentPosition != null) {
-                      _mapController!.animateCamera(
-                        CameraUpdate.newLatLngZoom(
-                            _currentPosition, _defaultZoom),
-                      );
-                    }
-                  },
-                  child: const Icon(Icons.my_location),
+                  color: Colors.white,
+                  child: _isOnMainMenu
+                      ? DrawerConfig(onSettingsTap: _navigateToSettings)
+                      : _isOnSettingsPage
+                          ? SettingsMenu(
+                              onBackTap: _navigateBackToMainMenu,
+                              onTravelRadiusTap: () {
+                                Navigator.pop(context);
+                              },
+                            )
+                          : const SizedBox.shrink(),
                 ),
               ),
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: isCarSelected && !_isRequesting
-              ? () async {
-                  setState(() {
-                    _isRequesting = true; // bloqueia cliques enquanto processa
-                  });
-
-                  try {
-                    debugPrint(
-                        "[PassengerHomeScreen] Confirmar Corrida pressionado.");
-
-                    // 1) Se ainda não tiver destino, tenta obter pelas sugestões
-                    if (_selectedDestination == null &&
-                        _addressController.text.isNotEmpty) {
-                      final coords = await _getCoordinatesFromAddress(
-                          _addressController.text);
-                      if (coords != null) {
-                        setState(() => _selectedDestination = coords);
-                      }
-                    }
-
-                    if (_selectedDestination == null) {
-                      debugPrint(
-                          "[PassengerHomeScreen] Nenhum destino selecionado.");
-                      return;
-                    }
-
-                    // 2) Chama a API passando o tipo de carro selecionado
-                    final response = await PassengerService.requestTravel(
-                      initialLatitude: _currentPosition.latitude,
-                      initialLongitude: _currentPosition.longitude,
-                      finalLatitude: _selectedDestination!.latitude,
-                      finalLongitude: _selectedDestination!.longitude,
-                      maxDistance: 5000,
-                      vehicleCategory: _selectedCar,
-                    );
-                    debugPrint(
-                        "[PassengerHomeScreen] Resposta da API: $response");
-
-                    // 3) Navega para a tela de solicitação de corrida
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => RideRequestPage(
-                          selectedCar: _selectedCar,
-                          originCoordinates: _currentPosition,
-                          destinationCoordinates: _selectedDestination!,
-                          originAddress: _originController.text,
-                          destinationAddress: _addressController.text,
-                        ),
-                      ),
-                    );
-                  } finally {
-                    setState(() {
-                      _isRequesting = false; // libera clique ao finalizar
-                    });
-                  }
-                }
-              : null, // desabilita se não escolheu carro ou estiver processando
-          child: _isRequesting
-              ? const CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                )
-              : const Icon(Icons.directions_car, color: Colors.white),
-          backgroundColor:
-              isCarSelected && !_isRequesting ? Colors.blue : Colors.grey,
-        ),
-        floatingActionButtonLocation:
-            _isInTrip ? FloatingActionButtonLocation.centerFloat : null,
       ),
-    );
-  }
+      body: GestureDetector(
+        onTap: _removeOverlay, // Fecha o overlay se tocar fora
+        child: Stack(
+          children: [
+            // 1. O GoogleMap fica na camada de baixo
+            GoogleMap(
+              initialCameraPosition: CameraPosition(
+                target: _currentPosition,
+                zoom: _defaultZoom,
+              ),
+              myLocationEnabled: _locationGranted,
+              myLocationButtonEnabled: false, // 🔴 Corretamente desativado
+              markers: _markers,
+              onMapCreated: (controller) {
+                _mapController = controller;
+                if (!_mapReady.isCompleted) {
+                  _mapReady.complete(controller);
+                }
+
+                // (opcional) se já tiver _currentPosition atualizado, reposiciona
+                if (_currentPosition != null &&
+                    _currentPosition != const LatLng(0, 0)) {
+                  _mapController!.moveCamera(
+                    CameraUpdate.newLatLngZoom(_currentPosition, _defaultZoom),
+                  );
+                }
+              },
+              onTap: _onMapTap,
+            ),
+
+            // 2. O HamburgerWithBadge no canto superior esquerdo
+            Positioned(
+              top: 40,
+              left: 15,
+              child: HamburgerWithBadge(
+                unreadCount: unreadCount,
+                onTap: () => _scaffoldKey.currentState!.openDrawer(),
+              ),
+            ),
+
+            // 3) Conteúdo do rodapé (CarOptionsList + AddressInput + DestinationsList)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.1),
+                      blurRadius: 5,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                  borderRadius: BorderRadius.circular(12.0),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min, // só ocupa o espaço necessário
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CarOptionsList(
+                      selectedCar: _selectedCar,
+                      onSelectCar: (car) {
+                        setState(() {
+                          _selectedCar = (_selectedCar != car) ? car : '';
+                        });
+                      },
+                      size: MediaQuery.of(context).size,
+                    ),
+                    const SizedBox(height: 4),
+                    AddressInput(
+                      controller: _addressController,
+                      onSubmitted: (address) async {
+                        if (address.isNotEmpty) {
+                          final coords =
+                              await _getCoordinatesFromAddress(address);
+                          if (coords != null) {
+                            setState(() {
+                              _selectedDestination = coords; // Atualize aqui
+                            });
+                          }
+                        }
+                      },
+                      onDismiss: () {
+                        debugPrint("Overlay de sugestões foi fechado");
+                      },
+                      size: MediaQuery.of(context).size,
+                      apiKey: dotenv.env['TOMTOM_API_KEY'] ?? '',
+                    ),
+                    const SizedBox(height: 4),
+                    DestinationsList(
+                      controller: _addressController,
+                      onSelectDestination: (destination) {
+                        setState(() {
+                          _addressController.text = destination;
+                        });
+                      },
+                      size: MediaQuery.of(context).size,
+                      scaffoldKey: _scaffoldKey,
+                      onSettingsTap: _openDrawerWithSettings,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Botões de localização (ajustando a posição para não sobrepor)
+            Positioned(
+              bottom: alturaDoPainelInferior + espacamento,
+              right: screenWidth * 0.01, // 5% da largura da tela
+              child: FloatingActionButton(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.blue,
+                mini: true,
+                onPressed: () {
+                  if (_mapController != null && _currentPosition != null) {
+                    _mapController!.animateCamera(
+                      CameraUpdate.newLatLngZoom(_currentPosition, _defaultZoom),
+                    );
+                  }
+                },
+                child: const Icon(Icons.my_location),
+              ),
+            ),
+          ],
+        ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: isCarSelected && !_isRequesting
+            ? () async {
+                setState(() {
+                  _isRequesting = true; // bloqueia cliques enquanto processa
+                });
+
+                try {
+                  debugPrint(
+                      "[PassengerHomeScreen] Confirmar Corrida pressionado.");
+
+                  if (_selectedDestination == null &&
+                      _addressController.text.isNotEmpty) {
+                    final coords = await _getCoordinatesFromAddress(
+                        _addressController.text);
+                    if (coords != null) {
+                      setState(() => _selectedDestination = coords);
+                    }
+                  }
+
+                  if (_selectedDestination == null) {
+                    debugPrint(
+                        "[PassengerHomeScreen] Nenhum destino selecionado.");
+                    return;
+                  }
+
+                  final response = await PassengerService.requestTravel(
+                    initialLatitude: _currentPosition.latitude,
+                    initialLongitude: _currentPosition.longitude,
+                    finalLatitude: _selectedDestination!.latitude,
+                    finalLongitude: _selectedDestination!.longitude,
+                    maxDistance: 5000,
+                    vehicleCategory: _selectedCar,
+                  );
+                  debugPrint(
+                      "[PassengerHomeScreen] Resposta da API: $response");
+
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => RideRequestPage(
+                        selectedCar: _selectedCar,
+                        originCoordinates: _currentPosition,
+                        destinationCoordinates: _selectedDestination!,
+                        originAddress: _originController.text,
+                        destinationAddress: _addressController.text,
+                      ),
+                    ),
+                  );
+                } finally {
+                  setState(() {
+                    _isRequesting = false; // libera clique ao finalizar
+                  });
+                }
+              }
+            : null,
+        child: _isRequesting
+            ? const CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              )
+            : const Icon(Icons.directions_car, color: Colors.white),
+        backgroundColor:
+            isCarSelected && !_isRequesting ? Colors.blue : Colors.grey,
+      ),
+      floatingActionButtonLocation:
+          _isInTrip ? FloatingActionButtonLocation.centerFloat : null,
+    ),
+  );
+}
 
   void _navigateToSettings() {
     debugPrint("[PassengerHomeScreen] Navegando para configurações.");
