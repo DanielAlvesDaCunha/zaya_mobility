@@ -341,4 +341,32 @@ class PassengerService {
       return [];
     }
   }
+  /// Verifica se o passageiro está atualmente em uma viagem ativa
+static Future<Map<String, dynamic>> checkIfPassengerIsOnTravel() async {
+  final url = Uri.parse('${UrlGlobal.baseUrl}/travels/passenger_is_on_travel/');
+  try {
+    final token = await _getAccessToken();
+    if (token == null) {
+      throw Exception("Token JWT não encontrado.");
+    }
+
+    final response = await http.get(
+      url,
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer $token",
+      },
+    );
+
+    debugPrint('checkIfPassengerIsOnTravel - Status: ${response.statusCode}');
+    debugPrint('checkIfPassengerIsOnTravel - Body: ${response.body}');
+
+    final data = jsonDecode(response.body);
+    return data is Map<String, dynamic> ? data : {'error': data};
+  } catch (e) {
+    debugPrint('Erro em checkIfPassengerIsOnTravel: $e');
+    return {'error': e.toString()};
+  }
+}
+
 }

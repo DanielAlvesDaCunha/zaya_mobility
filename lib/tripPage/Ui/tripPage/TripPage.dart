@@ -137,6 +137,8 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       TripChatManager.travelId = _travelId!;
       Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
     }
+      _verificarViagemAtual();
+
   }
 
   @override
@@ -363,6 +365,33 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       debugPrint('[TripPage] Erro ao desenhar rota: $e');
     }
   }
+  Future<bool> _verificarViagemAtual() async {
+  try {
+    final res = await PassengerService.checkIfPassengerIsOnTravel();
+    final body = res['body'] ?? res;
+
+    if (body['in_trip'] == true) {
+      final driver = body['driver'];
+
+      setState(() {
+        _travelId      = body['travel_id'];
+        _passengerCode = body['code'];
+        _driverLocation = LatLng(driver['latitude'], driver['longitude']);
+
+        // step 4 = esperando motorista
+        // step 5 = passageiro já foi pego
+        currentStep = body['passenger_was_picked_up'] == true ? 5 : 4;
+      });
+
+      // inicia o chat agora que temos o ID
+      Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
+      return true;            // havia viagem ativa
+    }
+  } catch (e) {
+    debugPrint('[TripPage] erro no checkIfPassengerIsOnTravel: $e');
+  }
+  return false;               // não havia viagem
+}
 
   Future<void> _fetchStreetNames() async {
     try {
