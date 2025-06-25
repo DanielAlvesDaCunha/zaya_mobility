@@ -75,7 +75,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
   int currentStep = 4; // 4: aguardando confirmação ou andamento da corrida
   bool _autoCenter = true;
-
+  
   AnimationController? _driverAnimationController;
   late AnimationController _blinkController;
   late Animation<double> _opacityAnimation;
@@ -124,7 +124,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       ),
     );
 
-    // _drawFullRoute();
+    _drawFullRoute();
 
     // Centraliza o mapa na localização do passageiro, se possível
     if (_mapController != null) {
@@ -137,8 +137,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       TripChatManager.travelId = _travelId!;
       Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
     }
-      _verificarViagemAtual();
-
   }
 
   @override
@@ -365,33 +363,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       debugPrint('[TripPage] Erro ao desenhar rota: $e');
     }
   }
-  Future<bool> _verificarViagemAtual() async {
-  try {
-    final res = await PassengerService.checkIfPassengerIsOnTravel();
-    final body = res['body'] ?? res;
-
-    if (body['in_trip'] == true) {
-      final driver = body['driver'];
-
-      setState(() {
-        _travelId      = body['travel_id'];
-        _passengerCode = body['code'];
-        _driverLocation = LatLng(driver['latitude'], driver['longitude']);
-
-        // step 4 = esperando motorista
-        // step 5 = passageiro já foi pego
-        currentStep = body['passenger_was_picked_up'] == true ? 5 : 4;
-      });
-
-      // inicia o chat agora que temos o ID
-      Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
-      return true;            // havia viagem ativa
-    }
-  } catch (e) {
-    debugPrint('[TripPage] erro no checkIfPassengerIsOnTravel: $e');
-  }
-  return false;               // não havia viagem
-}
 
   Future<void> _fetchStreetNames() async {
     try {
@@ -529,7 +500,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             if (_lastRouteOrigin == null ||
                 calculateDistance(_lastRouteOrigin!, newLoc) >= 20) {
               _lastRouteOrigin = newLoc;
-              // await _drawFullRoute();
+              await _drawFullRoute();
             }
           }
           _checkDriverDistance(newLoc, widget.passengerLocation);
@@ -648,7 +619,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       if (mounted) setState(() => _avatar = img);
     }
   }
-
+  
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
@@ -661,6 +632,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     // 3. Calcula o offset responsivo
     final double responsiveOffset = size.width * 0.01;
     final double responsiveHeight = size.height * 0.1;
+    
     return WillPopScope(
       // Retornar false ➜ não deixa sair desta tela
       onWillPop: () async => false,

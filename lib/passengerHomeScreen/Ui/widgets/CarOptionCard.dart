@@ -14,17 +14,39 @@ class CarOptionsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Tabela com ícones Material
     final carOptions = [
-      {'name': 'SytMob',   'description': '4 lugares',     'asset': 'assets/mob.png'},
-      {'name': 'SytComf',  'description': 'Luxo',          'asset': 'assets/comf.png'},
-      {'name': 'SytPlus',  'description': '7 lugares',     'asset': 'assets/plus.png'},
-      {'name': 'SytGreen', 'description': 'Elétricos',     'asset': 'assets/green.png'},
-      {'name': 'SytLux',   'description': 'Confortáveis',  'asset': 'assets/lux.png'},
+      {
+        'name'       : 'SytMob',
+        'description': '4 lugares',
+        'icon'       : Icons.directions_car_filled,   // carro “cheio”
+      },
+      {
+        'name'       : 'SytComf',
+        'description': 'Luxo',
+        'icon'       : Icons.car_rental,              // “RENT”
+      },
+      {
+        'name'       : 'SytPlus',
+        'description': '7 lugares',
+        'icon'       : Icons.directions_car_rounded,  // cantos soft
+      },
+      {
+        'name'       : 'SytGreen',
+        'description': 'Elétricos',
+        'icon'       : Icons.electric_car,            // plug
+      },
+      {
+        'name'       : 'SytLux',
+        'description': 'Confortáveis',
+        'icon'       : Icons.time_to_leave,           // alias drive_eta
+      },
     ];
 
-    final cardWidth  = size.width * 0.24; // 24 % da tela
+    final cardWidth  = size.width * 0.24; // 24 % da largura
     final cardHeight = size.height * 0.14;
     final cardRadius = size.width  * 0.07;
+    final iconSide   = size.width  * 0.12; // ⬅ tamanho do ícone
 
     return SizedBox(
       height: cardHeight,
@@ -48,21 +70,18 @@ class CarOptionsList extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  // 1) Bloco do ícone (metade superior)
+                  // Metade superior – Ícone centralizado
                   Expanded(
                     flex: 5,
                     child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: Image.asset(
-                          car['asset'] as String,
-                          // Se quiser “pintar” PNG monocromático:
-                          // color: isSelected ? Colors.white : Colors.black,
-                        ),
+                      child: Icon(
+                        car['icon'] as IconData,
+                        size: iconSide,
+                        color: isSelected ? Colors.white : Colors.black,
                       ),
                     ),
                   ),
-                  // 2) Bloco dos textos (metade inferior)
+                  // Metade inferior – Textos
                   Expanded(
                     flex: 5,
                     child: Column(

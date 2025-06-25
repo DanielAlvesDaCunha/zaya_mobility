@@ -55,54 +55,50 @@ Future<void> main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AppInitializationProvider()),
-        ChangeNotifierProvider(create: (_) => ChatProvider()),
-        ChangeNotifierProvider(create: (_) => PaymentProvider()),
-        ChangeNotifierProvider(create: (_) => RideProviderA()),
-        ChangeNotifierProvider(create: (_) => RideProvider()),
-        ChangeNotifierProvider(
-            create: (_) => PassengerUnreadMessagesProvider()),
-        ChangeNotifierProvider(
-            create: (_) => PassengerChatOrchestrator()),
-        ChangeNotifierProvider(create: (_) {
-          final provider = PassengerUnreadMessagesProvider();
-          provider.syncCountsFromHive(); // Chame aqui
-          return provider;
-        }),
-        ChangeNotifierProvider(create: (context) {
-          // É crucial que as boxes estejam abertas ANTES daqui
-          final unreadProvider = Provider.of<PassengerUnreadMessagesProvider>(
-              context,
-              listen: false);
-          final notificationsBox = Hive.box<AppNotification>('notifications');
-          final timestampsBox =
-              Hive.box<String>('lastProcessedMessageTimestamps');
-          // loggedInUserId pode ser buscado aqui ou deixado para o provider buscar
+  // ─── providers que já existiam (AppInitialization, ChatProvider, etc.) ───
+  ChangeNotifierProvider(create: (_) => AppInitializationProvider()),
+  ChangeNotifierProvider(create: (_) => ChatProvider()),
+  ChangeNotifierProvider(create: (_) => PaymentProvider()),
+  ChangeNotifierProvider(create: (_) => RideProviderA()),
+  ChangeNotifierProvider(create: (_) => RideProvider()),
+  // …
 
-          final manager = PassengerChatOrchestrator();
-          // Não precisa mais passar loggedInUserId aqui se o provider vai buscar
-          manager.initialize(
-            unreadProvider: unreadProvider,
-            notificationsBox: notificationsBox,
-            // loggedInUserId: null, // Deixe o provider buscar, ou passe se já tiver
-          );
-          return manager;
-        }), // <--- ADICIONE AQUI
+  /* 1. PassengerUnreadMessagesProvider  ➜  apenas UMA instância  */
+  ChangeNotifierProvider<PassengerUnreadMessagesProvider>(
+    create: (_) {
+      final unread = PassengerUnreadMessagesProvider();
+      unread.syncCountsFromHive();      // carrega contagens iniciais
+      return unread;
+    },
+  ),
 
-        ChangeNotifierProvider(
-            create: (_) => RideProvider(
-                  routeApi:
-                      TomTomRouteApi(apiKey: dotenv.env['TOMTOM_API_KEY']!),
-                )),
-        ChangeNotifierProvider(create: (_) => EstimatedArrivalProvider()),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()),
-        ChangeNotifierProvider(create: (_) => TripCodeProvider()),
-        ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
-        ChangeNotifierProvider<AnimateCamera>(
-          // <- tipo explícito
-          create: (_) => AnimateCamera(),
-        ),
-      ],
+  /* 2. PassengerChatOrchestrator depende do provider acima          */
+  ChangeNotifierProxyProvider<PassengerUnreadMessagesProvider,
+      PassengerChatOrchestrator>(
+    create: (_) => PassengerChatOrchestrator(),            // singleton
+    update: (_, unreadProvider, orchestrator) {
+      orchestrator ??= PassengerChatOrchestrator();
+      orchestrator.initialize(
+        unreadProvider: unreadProvider,
+        notificationsBox: Hive.box<AppNotification>('notifications'),
+      );
+      return orchestrator;
+    },
+  ),
+
+  /* demais providers … */
+  ChangeNotifierProvider(
+    create: (_) => RideProvider(
+      routeApi: TomTomRouteApi(apiKey: dotenv.env['TOMTOM_API_KEY']!),
+    ),
+  ),
+  ChangeNotifierProvider(create: (_) => EstimatedArrivalProvider()),
+  ChangeNotifierProvider(create: (_) => NotificationProvider()),
+  ChangeNotifierProvider(create: (_) => TripCodeProvider()),
+  ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
+  ChangeNotifierProvider(create: (_) => AnimateCamera()),
+],
+
       child: MyApp(lastScreen: lastScreen),
     ),
   );

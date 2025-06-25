@@ -479,11 +479,50 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
                 markers: _markers,
                 onMapCreated: (controller) {
                   _mapController = controller;
+              // 1. O GoogleMap fica na camada de baixo
+              GoogleMap(
+                initialCameraPosition: CameraPosition(
+                  target: _currentPosition,
+                  zoom: _defaultZoom,
+                ),
+                myLocationEnabled: _locationGranted,
+                myLocationButtonEnabled: false, // 🔴 Corretamente desativado
+                markers: _markers,
+                onMapCreated: (controller) {
+                  _mapController = controller;
 
                   // 🚀 avisa que o mapa está pronto
                   if (!_mapReady.isCompleted) {
                     _mapReady.complete(controller);
                   }
+                  // 🚀 avisa que o mapa está pronto
+                  if (!_mapReady.isCompleted) {
+                    _mapReady.complete(controller);
+                  }
+
+                  // (opcional) se já tiver _currentPosition atualizado, reposiciona
+                  if (_currentPosition != null &&
+                      _currentPosition != const LatLng(0, 0)) {
+                    _mapController!.moveCamera(
+                      CameraUpdate.newLatLngZoom(
+                          _currentPosition, _defaultZoom),
+                    );
+                  }
+                },
+                onTap: _onMapTap,
+              );
+
+              // 2. O Positioned com o botão fica na camada de cima
+
+              // 👇 HamburgerWithBadge no canto superior esquerdo
+              Positioned(
+                top: 40,
+                left: 15,
+                child: HamburgerWithBadge(
+                  unreadCount: unreadCount,
+                  onTap: () => _scaffoldKey.currentState!.openDrawer(),
+                ),
+              );
 
                   // (opcional) se já tiver _currentPosition atualizado, reposiciona
                   if (_currentPosition != null &&
@@ -578,6 +617,25 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
                       ),
                     ],
                   ),
+                ),
+              ),
+              Positioned(
+                bottom: alturaDoPainelInferior +
+                    espacamento, // Usa o valor calculado
+                right: screenWidth * 0.01, // 5% da largura da tela
+                child: FloatingActionButton(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.blue,
+                  mini: true,
+                  onPressed: () {
+                    if (_mapController != null && _currentPosition != null) {
+                      _mapController!.animateCamera(
+                        CameraUpdate.newLatLngZoom(
+                            _currentPosition, _defaultZoom),
+                      );
+                    }
+                  },
+                  child: const Icon(Icons.my_location),
                 ),
               ),
               Positioned(
