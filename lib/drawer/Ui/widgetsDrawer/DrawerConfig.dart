@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:syt/drawer/Ui/widgetsDrawer/updateConta/ContaConfig.dart';
 import 'package:syt/drawer/data/service/AccountService.dart';
 import 'package:syt/drawer/data/service/icon/photo_aws_manager.dart';
+import 'package:syt/feature/paymentStripe/presentation/add_amount_screen.dart';
+import 'package:syt/feature/paymentStripe/presentation/wallet_screen.dart';
 import 'package:syt/historyTrips/Ui/HistoryPage.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/payment/Ui/PaymentScreen.dart';
@@ -141,7 +143,7 @@ class _DrawerConfigState extends State<DrawerConfig> {
                     title: Text('Pagamentos', style: TextStyle(fontSize: fontLarge)),
                     onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const PaymentScreen()),
+                      MaterialPageRoute(builder: (_) => const WalletScreen()),
                     ),
                   ),
                 

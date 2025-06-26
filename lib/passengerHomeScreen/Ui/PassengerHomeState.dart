@@ -431,7 +431,7 @@ Widget build(BuildContext context) {
   final screenHeight = MediaQuery.of(context).size.height;
   final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
   final int totalUnreadCount = unreadProvider.totalUnreadMessages;
-  final alturaDoPainelInferior = screenHeight * 0.435;
+  final alturaDoPainelInferior = screenHeight * 0.455;
   final espacamento = 16.0;
 
   return WillPopScope(

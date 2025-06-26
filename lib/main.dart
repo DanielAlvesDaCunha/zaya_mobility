@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:hive_ce_flutter/adapters.dart';
@@ -45,6 +46,7 @@ Future<void> main() async {
 
   await dotenv.load(
       fileName: "assets/.env"); // Carregue aqui, antes do runApp()
+  Stripe.publishableKey = dotenv.env['STRIPE_PUBLISHABLE_KEY']!;
 
   // Inicializa o WorkManager se o rastreamento estiver habilitado
   SharedPreferences prefs = await SharedPreferences.getInstance();
