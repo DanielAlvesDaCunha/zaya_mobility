@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:http/http.dart' as http;
+import 'package:syt/feature/paymentStripe/service/mock.dart';
 
 class AddAmountScreen extends StatefulWidget {
   const AddAmountScreen({super.key});
@@ -16,7 +17,8 @@ class AddAmountScreen extends StatefulWidget {
 class _AddAmountScreenState extends State<AddAmountScreen> {
   final TextEditingController _amountController = TextEditingController();
   bool _isLoading = false;
-  
+  bool useMockBackend = true;
+
   @override
   void initState() {
     super.initState();
@@ -95,27 +97,32 @@ class _AddAmountScreenState extends State<AddAmountScreen> {
     }
   }
 
-  Future<Map<String, dynamic>> _createPaymentSheetParams(int amount) async {
-    // ===================================================================
-    // URL CORRIGIDA AQUI
-    // ===================================================================
-    final url = Uri.parse('https://stripe-mobile-payment-sheet.glitch.me/payment-sheet');
+  Future<Map<String, dynamic>> _createPaymentSheetParams(int amountInCents) async {
+  
+  if (useMockBackend) {
+    // SE ESTIVER USANDO O MOCK, CHAME O SERVIÇO FALSO
+    final mockService = MockApiService();
+    return await mockService.createSubscriptionIntent(); // Ou a outra função, dependendo do caso
+
+  } else {
+    // QUANDO O BACKEND ESTIVER PRONTO, O CÓDIGO REAL SERÁ EXECUTADO
+    final url = Uri.parse('https://sua-api.com/api/subscriptions/create-intent/');
     
     final response = await http.post(
       url,
-      headers: {'Content-Type': 'application/json'},
-      body: json.encode({
-        'amount': amount,
-        'currency': 'EUR',
-      }),
+      headers: {
+        'Content-Type': 'application/json',
+        // 'Authorization': 'Bearer SEU_TOKEN_JWT', // Adicionar autenticação real
+      },
     );
 
     if (response.statusCode == 200) {
       return json.decode(response.body);
     } else {
-      throw Exception('Falha ao criar parâmetros do PaymentSheet. Status: ${response.statusCode}, Body: ${response.body}');
+      throw Exception('Falha ao criar parâmetros do PaymentSheet: ${response.body}');
     }
   }
+}
 
 
   @override
