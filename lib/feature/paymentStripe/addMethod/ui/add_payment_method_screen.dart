@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:syt/feature/paymentStripe/provider/payment_provider.dart';
+import 'package:syt/feature/paymentStripe/payment/provider/payment_provider.dart';
 import 'package:syt/payment/data/provider/PaymentProvider.dart';
 
 class AddPaymentMethodScreen extends StatefulWidget {
@@ -35,12 +35,16 @@ class _AddPaymentMethodScreenState extends State<AddPaymentMethodScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color.fromARGB(255, 255, 255, 255),
       appBar: AppBar(
-        title: const Text('Adicionar Pagamento', style: TextStyle(color: Colors.white)),
-        backgroundColor: const Color(0xFF121212),
+                title: const Center(
+          child: Text('Adicionar saldo', style: TextStyle(color: Color.fromARGB(255, 0, 0, 0), fontSize: 25)),
+        ),
+
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        automaticallyImplyLeading: false, // Removes the back button
+        iconTheme: const IconThemeData(color: Colors.black),
       ),
       body: Consumer<PaymentProvider>(
         builder: (context, provider, child) {
@@ -53,18 +57,14 @@ class _AddPaymentMethodScreenState extends State<AddPaymentMethodScreen> {
                     text: 'Cartão de crédito ou de débito',
                     onTap: provider.isLoading ? null : _handleAddCreditCard,
                   ),
-                  _buildPaymentOptionTile(
-                    icon: Icons.paypal, 
-                    text: 'PayPal',
-                    onTap: () {}, // A ser implementado
-                  ),
+                  
                 ],
               ),
               if (provider.isLoading)
                 Container(
                   color: Colors.black.withOpacity(0.5),
                   child: const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
+                    child: CircularProgressIndicator(color: Color.fromARGB(255, 0, 0, 0)),
                   ),
                 ),
             ],
@@ -76,8 +76,8 @@ class _AddPaymentMethodScreenState extends State<AddPaymentMethodScreen> {
 
   Widget _buildPaymentOptionTile({required IconData icon, required String text, VoidCallback? onTap}) {
     return ListTile(
-      leading: Icon(icon, color: Colors.white),
-      title: Text(text, style: const TextStyle(color: Colors.white)),
+      leading: Icon(icon, color: const Color.fromARGB(255, 0, 0, 0)),
+      title: Text(text, style: const TextStyle(color: Color.fromARGB(255, 0, 0, 0))),
       onTap: onTap,
       trailing: const Icon(Icons.arrow_forward_ios, color: Colors.white24, size: 16),
     );

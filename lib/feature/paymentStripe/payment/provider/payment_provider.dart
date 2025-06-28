@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_stripe/flutter_stripe.dart' as stripe;
-import 'package:syt/feature/paymentStripe/models/payment_method.dart' as app_models;
-import 'package:syt/feature/paymentStripe/service/mock.dart';
+import 'package:syt/feature/paymentStripe/addMethod/models/payment_method.dart' as app_models;
+import 'package:syt/feature/paymentStripe/payment/service/mock.dart';
 import 'package:http/http.dart' as http;
 
 // Flag para controlar o uso do backend mock ou real
