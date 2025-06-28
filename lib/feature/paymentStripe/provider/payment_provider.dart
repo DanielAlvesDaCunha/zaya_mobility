@@ -1,20 +1,21 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' as stripe; // Damos um prefixo ao stripe também por segurança
-
-// AQUI ESTÁ A CORREÇÃO PRINCIPAL: Usamos 'as' para dar um apelido.
+import 'package:flutter_stripe/flutter_stripe.dart' as stripe;
 import 'package:syt/feature/paymentStripe/models/payment_method.dart' as app_models;
+import 'package:syt/feature/paymentStripe/service/mock.dart';
+import 'package:http/http.dart' as http;
 
-import 'package:syt/feature/paymentStripe/repo/stripe_repository.dart';
-import 'package:syt/feature/paymentStripe/repo/stripe_repository_impl.dart';
+// Flag para controlar o uso do backend mock ou real
+const bool useMockBackend = true;
 
 class PaymentProvider extends ChangeNotifier {
-  final StripeRepository _stripeRepository = StripeRepositoryImpl();
+  // O provider agora conhece o serviço de mock
+  final MockApiService _mockService = MockApiService();
 
-  // Estados da UI
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
-  // Usamos o nosso tipo com o apelido/prefixo
   List<app_models.PaymentMethod> _paymentMethods = [];
   List<app_models.PaymentMethod> get paymentMethods => _paymentMethods;
 
@@ -26,18 +27,20 @@ class PaymentProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Lógicas de Negócio
   Future<void> loadWalletData() async {
+    // TODO: Conectar a um endpoint real para carregar os dados
     _setLoading(true);
-    _paymentMethods = await _stripeRepository.getSavedPaymentMethods();
+    _paymentMethods = []; // Simula que não há cartões salvos
     _userBalance = "192,92"; // Valor de exemplo
+    await Future.delayed(const Duration(milliseconds: 500));
     _setLoading(false);
   }
 
+  // LÓGICA PARA ADICIONAR CARTÃO (SETUP INTENT)
   Future<bool> addCreditCard() async {
     _setLoading(true);
     try {
-      final params = await _stripeRepository.createSetupIntentParams(currency: 'eur');
+      final params = await _createSetupIntentParams();
       await stripe.Stripe.instance.initPaymentSheet(
         paymentSheetParameters: stripe.SetupPaymentSheetParameters(
           merchantDisplayName: 'Syt Teste',
@@ -48,8 +51,8 @@ class PaymentProvider extends ChangeNotifier {
         ),
       );
       await stripe.Stripe.instance.presentPaymentSheet();
+      await loadWalletData(); // Recarrega os dados da carteira
       _setLoading(false);
-      await loadWalletData();
       return true;
     } catch (e) {
       _setLoading(false);
@@ -58,10 +61,11 @@ class PaymentProvider extends ChangeNotifier {
     }
   }
 
+  // LÓGICA PARA ADICIONAR SALDO (PAYMENT INTENT)
   Future<bool> addAmount(int amountInCents) async {
     _setLoading(true);
     try {
-      final params = await _stripeRepository.createPaymentSheetParams(amount: amountInCents, currency: 'eur');
+      final params = await _createPaymentSheetParams(amountInCents);
       await stripe.Stripe.instance.initPaymentSheet(
         paymentSheetParameters: stripe.SetupPaymentSheetParameters(
           merchantDisplayName: 'Syt Teste',
@@ -78,6 +82,29 @@ class PaymentProvider extends ChangeNotifier {
       _setLoading(false);
       debugPrint("Erro ao adicionar saldo: $e");
       return false;
+    }
+  }
+
+  // MÉTODOS PRIVADOS QUE DECIDEM ENTRE MOCK E API REAL
+  Future<Map<String, dynamic>> _createPaymentSheetParams(int amount) async {
+    if (useMockBackend) {
+      return await _mockService.createOneTimePaymentIntent(amount: amount);
+    } else {
+      final url = Uri.parse('https://sua-api.com/api/wallet/add-amount-intent/');
+      final response = await http.post(url, body: json.encode({'amount': amount}));
+      if (response.statusCode == 200) return json.decode(response.body);
+      throw Exception('Falha ao criar PaymentIntent real');
+    }
+  }
+
+  Future<Map<String, dynamic>> _createSetupIntentParams() async {
+    if (useMockBackend) {
+      return await _mockService.createSetupIntent();
+    } else {
+      final url = Uri.parse('https://sua-api.com/api/create-setup-intent/');
+      final response = await http.post(url);
+      if (response.statusCode == 200) return json.decode(response.body);
+      throw Exception('Falha ao criar SetupIntent real');
     }
   }
 }

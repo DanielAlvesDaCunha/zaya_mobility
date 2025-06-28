@@ -13,6 +13,7 @@ import 'package:syt/feature/chat/data/provider/chat_orchestrator.dart';
 import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart';
 import 'package:syt/enterScreen/Ui/EnterScreen.dart';
+import 'package:syt/feature/paymentStripe/provider/payment_provider.dart';
 import 'package:syt/login/Ui/LoginPassenger.dart';
 import 'package:syt/notifications/Ui/notifications.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';

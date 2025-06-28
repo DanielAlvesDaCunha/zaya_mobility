@@ -1,9 +1,7 @@
-// add_payment_method_screen.dart
-
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_stripe/flutter_stripe.dart';
-import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
+import 'package:syt/feature/paymentStripe/provider/payment_provider.dart';
+import 'package:syt/payment/data/provider/PaymentProvider.dart';
 
 class AddPaymentMethodScreen extends StatefulWidget {
   const AddPaymentMethodScreen({super.key});
@@ -13,65 +11,24 @@ class AddPaymentMethodScreen extends StatefulWidget {
 }
 
 class _AddPaymentMethodScreenState extends State<AddPaymentMethodScreen> {
-  bool _isLoading = false;
-
+  
+  // A TELA AGORA APENAS CHAMA O PROVIDER
   Future<void> _handleAddCreditCard() async {
-    setState(() => _isLoading = true);
+    final paymentProvider = context.read<PaymentProvider>();
+    final success = await paymentProvider.addCreditCard();
 
-    try {
-      final setupIntentParams = await _createSetupIntentParams();
-
-      await Stripe.instance.initPaymentSheet(
-        paymentSheetParameters: SetupPaymentSheetParameters(
-          merchantDisplayName: 'Syt Teste',
-          setupIntentClientSecret: setupIntentParams['setupIntent'],
-          customerEphemeralKeySecret: setupIntentParams['ephemeralKey'],
-          customerId: setupIntentParams['customer'],
-          style: ThemeMode.dark,
-        ),
-      );
-
-      await Stripe.instance.presentPaymentSheet();
-
+    if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Cartão adicionado com sucesso!'),
           backgroundColor: Colors.green,
         ),
       );
-
       Navigator.of(context).pop(true);
-
-    } on StripeException catch (e) {
-      if (e.error.code == FailureCode.Canceled) return;
+    } else if (!success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao adicionar cartão: ${e.error.localizedMessage ?? e.error.message}')),
+        const SnackBar(content: Text('Ocorreu um erro ao adicionar o cartão.')),
       );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ocorreu um erro inesperado: $e')),
-      );
-    } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  Future<Map<String, dynamic>> _createSetupIntentParams() async {
-    final url = Uri.parse('https://stripe-mobile-payment-sheet.glitch.me/payment-sheet');
-    
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: json.encode({
-        'setup_future_usage': 'off_session', 
-        'currency': 'eur',
-      }),
-    );
-
-    if (response.statusCode == 200) {
-      return json.decode(response.body);
-    } else {
-      throw Exception('Falha ao criar SetupIntent. Status: ${response.statusCode}, Body: ${response.body}');
     }
   }
 
@@ -80,44 +37,39 @@ class _AddPaymentMethodScreenState extends State<AddPaymentMethodScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
-        // =======================================================
-        // >> MUDANÇA VISUAL PARA TESTE AQUI <<
-        // =======================================================
-        title: const Text('Adicionar Pagamento (v2)', style: TextStyle(color: Colors.white)),
-        // =======================================================
+        title: const Text('Adicionar Pagamento', style: TextStyle(color: Colors.white)),
         backgroundColor: const Color(0xFF121212),
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
       ),
-      body: Stack(
-        children: [
-          ListView(
+      body: Consumer<PaymentProvider>(
+        builder: (context, provider, child) {
+          return Stack(
             children: [
-              _buildPaymentOptionTile(
-                icon: Icons.credit_card,
-                text: 'Cartão de crédito ou de débito',
-                onTap: _handleAddCreditCard,
+              ListView(
+                children: [
+                  _buildPaymentOptionTile(
+                    icon: Icons.credit_card,
+                    text: 'Cartão de crédito ou de débito',
+                    onTap: provider.isLoading ? null : _handleAddCreditCard,
+                  ),
+                  _buildPaymentOptionTile(
+                    icon: Icons.paypal, 
+                    text: 'PayPal',
+                    onTap: () {}, // A ser implementado
+                  ),
+                ],
               ),
-              _buildPaymentOptionTile(
-                icon: Icons.paypal, 
-                text: 'PayPal',
-                onTap: () {},
-              ),
-              _buildPaymentOptionTile(
-                icon: Icons.card_giftcard,
-                text: 'Cartão de Oferta',
-                onTap: () {},
-              ),
+              if (provider.isLoading)
+                Container(
+                  color: Colors.black.withOpacity(0.5),
+                  child: const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
+                ),
             ],
-          ),
-          if (_isLoading)
-            Container(
-              color: Colors.black.withOpacity(0.5),
-              child: const Center(
-                child: CircularProgressIndicator(color: Colors.white),
-              ),
-            ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -126,7 +78,7 @@ class _AddPaymentMethodScreenState extends State<AddPaymentMethodScreen> {
     return ListTile(
       leading: Icon(icon, color: Colors.white),
       title: Text(text, style: const TextStyle(color: Colors.white)),
-      onTap: _isLoading ? null : onTap,
+      onTap: onTap,
       trailing: const Icon(Icons.arrow_forward_ios, color: Colors.white24, size: 16),
     );
   }

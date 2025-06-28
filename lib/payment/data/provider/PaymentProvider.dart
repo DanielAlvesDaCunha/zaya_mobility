@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:syt/payment/data/service/ApiServiceRevolut.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class PaymentProvider extends ChangeNotifier {
+class PaymentProviderRevolut extends ChangeNotifier {
   double _saldoSyt = 0.0;
   double get saldoSyt => _saldoSyt;
 

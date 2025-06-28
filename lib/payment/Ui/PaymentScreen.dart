@@ -7,7 +7,7 @@ class PaymentScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paymentProvider = context.watch<PaymentProvider>();
+    final paymentProvider = context.watch<PaymentProviderRevolut>();
 
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;

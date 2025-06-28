@@ -1,15 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-// Importamos o seu PaymentMethod com o MESMO APELIDO
 import 'package:syt/feature/paymentStripe/models/payment_method.dart' as app_models;
-
-// Corrija este import para o caminho CERTO do seu novo PaymentProvider
-
 import 'package:syt/feature/paymentStripe/presentation/add_amount_screen.dart';
 import 'package:syt/feature/paymentStripe/presentation/add_payment_method_screen.dart';
+import 'package:syt/feature/paymentStripe/provider/payment_provider.dart';
 import 'package:syt/payment/data/provider/PaymentProvider.dart';
-
 
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
@@ -97,7 +92,6 @@ class _WalletScreenState extends State<WalletScreen> {
     );
   }
 
-  // A função agora espera um objeto do tipo app_models.PaymentMethod
   Widget _buildPaymentMethodTile(app_models.PaymentMethod method) {
     _selectedPaymentMethodId ??= method.id;
 
