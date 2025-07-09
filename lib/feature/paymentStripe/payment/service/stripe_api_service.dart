@@ -13,6 +13,4 @@ class StripeApiService {
       body: json.encode(body),
     );
   }
-
-  // Poderia ter métodos para GET, PUT, etc. também
 }

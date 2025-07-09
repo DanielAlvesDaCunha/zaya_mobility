@@ -464,66 +464,57 @@ Widget build(BuildContext context) {
           ),
         ),
       ),
-      body: GestureDetector(
-        onTap: _removeOverlay, // Fecha o overlay se tocar fora
-        child: Stack(
-          children: [
-            // 1. O GoogleMap fica na camada de baixo
-            GoogleMap(
-              initialCameraPosition: CameraPosition(
-                target: _currentPosition,
-                zoom: _defaultZoom,
-              ),
-              myLocationEnabled: _locationGranted,
-              myLocationButtonEnabled: false, // 🔴 Corretamente desativado
-              markers: _markers,
-              onMapCreated: (controller) {
-                _mapController = controller;
-                if (!_mapReady.isCompleted) {
-                  _mapReady.complete(controller);
-                }
-
-                // (opcional) se já tiver _currentPosition atualizado, reposiciona
-                if (_currentPosition != null &&
-                    _currentPosition != const LatLng(0, 0)) {
-                  _mapController!.moveCamera(
-                    CameraUpdate.newLatLngZoom(_currentPosition, _defaultZoom),
-                  );
-                }
-              },
-              onTap: _onMapTap,
-            ),
-
-            // 2. O HamburgerWithBadge no canto superior esquerdo
-            Positioned(
-              top: 40,
-              left: 15,
-              child: HamburgerWithBadge(
-                unreadCount: unreadCount,
-                onTap: () => _scaffoldKey.currentState!.openDrawer(),
-              ),
-            ),
-
-            // 3) Conteúdo do rodapé (CarOptionsList + AddressInput + DestinationsList)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 5,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                  borderRadius: BorderRadius.circular(12.0),
+      body: Column(
+        children: [
+          // PARTE DE CIMA: O mapa e seus botões sobrepostos
+          Expanded(
+            flex: 5, // O mapa ocupa 50% do espaço (ajuste o flex se desejar)
+            child: Stack(
+              children: [
+                GoogleMap(
+                  initialCameraPosition: CameraPosition(
+                    target: _currentPosition,
+                    zoom: _defaultZoom,
+                  ),
+                  myLocationEnabled: _locationGranted,
+                  myLocationButtonEnabled: false,
+                  markers: _markers,
+                  onMapCreated: (controller) {
+                    _mapController = controller;
+                    if (!_mapReady.isCompleted) {
+                      _mapReady.complete(controller);
+                    }
+                    if (_currentPosition != const LatLng(0, 0)) {
+                      _mapController!.moveCamera(
+                        CameraUpdate.newLatLngZoom(_currentPosition, _defaultZoom),
+                      );
+                    }
+                  },
+                  onTap: _onMapTap,
                 ),
+                // Botão de menu hambúrguer sobre o mapa
+                Positioned(
+                  top: screenHeight * 0.05, // Ajuste a posição vertical conforme necessário
+                  left: screenWidth * 0.05, // Ajuste a posição horizontal conforme necessário
+                  child: HamburgerWithBadge(
+                    unreadCount: unreadCount,
+                    onTap: () => _scaffoldKey.currentState!.openDrawer(),
+                  ),
+                ),
+                // Botão de localização sobre o mapa
+                
+              ],
+            ),
+          ),
+          // PARTE DE BAIXO: O painel de controle
+          Expanded(
+            flex: 4, // O painel ocupa os outros 50% do espaço
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              color: Colors.white, // Cor de fundo para a área de controle
+              child: SingleChildScrollView( // Permite rolagem se o conteúdo for maior
                 child: Column(
-                  mainAxisSize: MainAxisSize.min, // só ocupa o espaço necessário
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     CarOptionsList(
@@ -535,7 +526,7 @@ Widget build(BuildContext context) {
                       },
                       size: MediaQuery.of(context).size,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     AddressInput(
                       controller: _addressController,
                       onSubmitted: (address) async {
@@ -544,7 +535,7 @@ Widget build(BuildContext context) {
                               await _getCoordinatesFromAddress(address);
                           if (coords != null) {
                             setState(() {
-                              _selectedDestination = coords; // Atualize aqui
+                              _selectedDestination = coords;
                             });
                           }
                         }
@@ -555,7 +546,7 @@ Widget build(BuildContext context) {
                       size: MediaQuery.of(context).size,
                       apiKey: dotenv.env['TOMTOM_API_KEY'] ?? '',
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     DestinationsList(
                       controller: _addressController,
                       onSelectDestination: (destination) {
@@ -571,27 +562,8 @@ Widget build(BuildContext context) {
                 ),
               ),
             ),
-
-            // Botões de localização (ajustando a posição para não sobrepor)
-            Positioned(
-              bottom: alturaDoPainelInferior + espacamento,
-              right: screenWidth * 0.01, // 5% da largura da tela
-              child: FloatingActionButton(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.blue,
-                mini: true,
-                onPressed: () {
-                  if (_mapController != null && _currentPosition != null) {
-                    _mapController!.animateCamera(
-                      CameraUpdate.newLatLngZoom(_currentPosition, _defaultZoom),
-                    );
-                  }
-                },
-                child: const Icon(Icons.my_location),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: isCarSelected && !_isRequesting
