@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:syt/payment/data/provider/PaymentProvider.dart';
+import 'package:syt/paymentRevolut/data/provider/payment_provider_revolut.dart';
 
-class PaymentScreen extends StatelessWidget {
-  const PaymentScreen({Key? key}) : super(key: key);
+class PaymentScreenRevolut extends StatelessWidget {
+  const PaymentScreenRevolut({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
+    // O provider é pego aqui e já tem acesso ao 'context'
     final paymentProvider = context.watch<PaymentProviderRevolut>();
 
     final screenWidth = MediaQuery.of(context).size.width;
@@ -36,7 +37,7 @@ class PaymentScreen extends StatelessWidget {
               ),
               SizedBox(height: screenHeight * 0.02),
 
-              // Card do saldo com a indicação de "Processando pagamento"
+              // Card do saldo
               Container(
                 padding: EdgeInsets.all(screenWidth * 0.07),
                 decoration: BoxDecoration(
@@ -56,7 +57,6 @@ class PaymentScreen extends StatelessWidget {
                     SizedBox(height: screenHeight * 0.01),
                     Row(
                       children: [
-                        // Valor do saldo
                         Text(
                           '${paymentProvider.saldoSyt.toStringAsFixed(2)} €',
                           style: const TextStyle(
@@ -65,8 +65,6 @@ class PaymentScreen extends StatelessWidget {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-
-                        // Se estiver processando pagamento, exibe com espaçamento extra
                         if (paymentProvider.isProcessingPayment) ...[
                           const SizedBox(width: 40),
                           const SizedBox(
@@ -95,14 +93,15 @@ class PaymentScreen extends StatelessWidget {
               ),
               SizedBox(height: screenHeight * 0.03),
 
-              // Aqui você cria os cards de recarga
+              // Cards de recarga
               Column(
                 children: [
                   // 10€
                   _buildRevolutTopUpContainer(
                     context,
                     amount: 10,
-                    onPressed: () => paymentProvider.topUp(10),
+                    // <-- MUDANÇA: Passamos o 'context' para a função topUp.
+                    onPressed: () => paymentProvider.topUp(context, 10),
                   ),
                   SizedBox(height: screenHeight * 0.02),
 
@@ -110,7 +109,8 @@ class PaymentScreen extends StatelessWidget {
                   _buildRevolutTopUpContainer(
                     context,
                     amount: 20,
-                    onPressed: () => paymentProvider.topUp(20),
+                    // <-- MUDANÇA: Passamos o 'context' para a função topUp.
+                    onPressed: () => paymentProvider.topUp(context, 20),
                   ),
                   SizedBox(height: screenHeight * 0.02),
 
@@ -118,7 +118,8 @@ class PaymentScreen extends StatelessWidget {
                   _buildRevolutTopUpContainer(
                     context,
                     amount: 50,
-                    onPressed: () => paymentProvider.topUp(50),
+                    // <-- MUDANÇA: Passamos o 'context' para a função topUp.
+                    onPressed: () => paymentProvider.topUp(context, 50),
                   ),
                   SizedBox(height: screenHeight * 0.02),
 
@@ -126,7 +127,8 @@ class PaymentScreen extends StatelessWidget {
                   _buildRevolutTopUpContainer(
                     context,
                     amount: 100,
-                    onPressed: () => paymentProvider.topUp(100),
+                    // <-- MUDANÇA: Passamos o 'context' para a função topUp.
+                    onPressed: () => paymentProvider.topUp(context, 100),
                   ),
                   SizedBox(height: screenHeight * 0.02),
 
@@ -134,7 +136,8 @@ class PaymentScreen extends StatelessWidget {
                   _buildRevolutTopUpContainer(
                     context,
                     amount: 200,
-                    onPressed: () => paymentProvider.topUp(200),
+                    // <-- MUDANÇA: Passamos o 'context' para a função topUp.
+                    onPressed: () => paymentProvider.topUp(context, 200),
                   ),
                   SizedBox(height: screenHeight * 0.02),
                 ],
@@ -146,10 +149,11 @@ class PaymentScreen extends StatelessWidget {
     );
   }
 
+  // O widget que constrói o card de recarga.
   Widget _buildRevolutTopUpContainer(
     BuildContext context, {
     required double amount,
-    required VoidCallback onPressed,
+    required VoidCallback onPressed, // Este é um `void Function()`
   }) {
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
@@ -186,6 +190,8 @@ class PaymentScreen extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blue[700],
                   ),
+                  // <-- MUDANÇA: Agora o botão usa a função 'onPressed' que foi
+                  // passada como parâmetro, que já contém a lógica correta.
                   onPressed: onPressed,
                   child: Text(
                     "Pagar",

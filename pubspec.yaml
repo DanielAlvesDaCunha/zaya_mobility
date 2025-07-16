@@ -41,6 +41,7 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   brasil_fields: ^1.18.0
   flutter_stripe: ^11.5.0
+  webview_flutter: ^4.13.0
   
 flutter_native_splash:
   color: "#0a488c"

@@ -1,7 +1,9 @@
+// payment_provider_revolut.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:syt/payment/data/service/ApiServiceRevolut.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:syt/paymentRevolut/Ui/payment_web_view.dart';
+import 'package:syt/paymentRevolut/data/service/api_service_revolut.dart';
+// Importe a nova tela da WebView que você criou
 
 class PaymentProviderRevolut extends ChangeNotifier {
   double _saldoSyt = 0.0;
@@ -11,11 +13,11 @@ class PaymentProviderRevolut extends ChangeNotifier {
   bool get isProcessingPayment => _isProcessingPayment;
 
   double? _saldoAntesPagamento;
-  Timer? _pollingTimer; // Timer para checar saldo periodicamente
+  Timer? _pollingTimer;
 
   final ApiService _apiService = ApiService();
 
-  PaymentProvider() {
+  PaymentProviderRevolut() {
     loadBalanceData();
   }
 
@@ -25,7 +27,6 @@ class PaymentProviderRevolut extends ChangeNotifier {
       final data = await _apiService.fetchBalance();
       final rawSaldo = data['balance'];
       final int saldoInteiro = int.tryParse(rawSaldo.toString()) ?? 0;
-      // Divide por 100 para converter de centavos para euros
       final double valor = saldoInteiro / 100;
       _saldoSyt = valor;
       notifyListeners();
@@ -34,8 +35,8 @@ class PaymentProviderRevolut extends ChangeNotifier {
     }
   }
 
-  /// Faz a recarga: chama o endpoint, abre o link do checkout
-  Future<void> topUp(double amount) async {
+  /// Faz a recarga: chama o endpoint e abre a WebView.
+  Future<void> topUp(BuildContext context, double amount) async {
     try {
       _saldoAntesPagamento = _saldoSyt;
       _isProcessingPayment = true;
@@ -50,16 +51,26 @@ class PaymentProviderRevolut extends ChangeNotifier {
         throw "checkout_url não retornado pelo backend";
       }
 
-      final uri = Uri.parse(checkoutUrl);
+      // NAVEGA PARA A TELA DA WEBVIEW
+      final paymentResult = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PaymentWebViewScreen(url: checkoutUrl),
+        ),
+      );
 
-      // Abre link
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      // O código abaixo só roda DEPOIS que a WebView for fechada (Navigator.pop)
+      debugPrint("Resultado da WebView: $paymentResult");
 
-        // Inicia polling para checar saldo periodicamente
+      // Se o pagamento foi bem-sucedido (ou o usuário completou o fluxo),
+      // iniciamos a verificação do saldo.
+      if (paymentResult == true) {
+        debugPrint("Iniciando verificação de saldo após WebView.");
         _startCheckBalanceLoop();
       } else {
-        throw "Não foi possível abrir a URL: $checkoutUrl";
+        // Se a WebView foi fechada sem sucesso, cancelamos o processamento.
+        _isProcessingPayment = false;
+        notifyListeners();
       }
     } catch (e, stack) {
       debugPrint("Erro ao abrir checkout: $e\n$stack");
@@ -70,27 +81,25 @@ class PaymentProviderRevolut extends ChangeNotifier {
 
   /// Checa saldo periodicamente até mudar ou até 2 minutos
   void _startCheckBalanceLoop() {
-    // Cancela qualquer timer antigo antes de criar um novo
     _pollingTimer?.cancel();
 
-    // Intervalo de 5 segundos (exemplo)
     const interval = Duration(seconds: 5);
-    // Tempo limite total (exemplo: 2 minutos)
     const timeout = Duration(minutes: 2);
     final endTime = DateTime.now().add(timeout);
 
     _pollingTimer = Timer.periodic(interval, (timer) async {
-      // Se passou o tempo limite, para de checar
       if (DateTime.now().isAfter(endTime)) {
         timer.cancel();
+        _isProcessingPayment = false; // Garante que o estado de processamento termine
+        notifyListeners();
         debugPrint("Tempo limite atingido. Parando polling de saldo.");
+        // OPCIONAL: Mostrar uma mensagem para o usuário informando que o saldo
+        // ainda não foi atualizado e para ele verificar mais tarde.
         return;
       }
 
-      // Carrega o saldo e compara
       await loadBalanceData();
       if (_saldoSyt != _saldoAntesPagamento) {
-        // Saldo mudou => finaliza
         debugPrint(
             "Saldo mudou de $_saldoAntesPagamento para $_saldoSyt. Concluindo pagamento.");
         _isProcessingPayment = false;
@@ -107,5 +116,12 @@ class PaymentProviderRevolut extends ChangeNotifier {
       _isProcessingPayment = false;
       notifyListeners();
     }
+  }
+
+  // Cancela o timer se o provider for descartado para evitar memory leaks
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    super.dispose();
   }
 }

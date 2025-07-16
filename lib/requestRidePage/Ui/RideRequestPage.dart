@@ -251,7 +251,7 @@ class _RideRequestPageState extends State<RideRequestPage>
     _checkAndUpdateLocationsReady();
   }
 
-   Future<void> _editLocation({required bool isOrigin}) async {
+  Future<void> _editLocation({required bool isOrigin}) async {
     debugPrint(
         "[RideRequestPage] _editLocation(isOrigin=$isOrigin) chamado...");
     final provider = Provider.of<RideProvider>(context, listen: false);
@@ -358,6 +358,7 @@ class _RideRequestPageState extends State<RideRequestPage>
 
     _checkAndUpdateLocationsReady();
   }
+
   bool _isBottomSheetOpen = false;
   // coloque o método inteiro no corpo da classe _RideRequestPageState
   void _exibirMotoristasProximos(List<Map<String, dynamic>> drivers) async {
@@ -538,46 +539,49 @@ class _RideRequestPageState extends State<RideRequestPage>
             },
           ),
           Positioned(
-  // Você já faz isso de forma responsiva (ótimo!)
-  bottom: size.height * 0.107,
-  right: size.width * 0.03,
+            // Você já faz isso de forma responsiva (ótimo!)
+            bottom: size.height * 0.107,
+            right: size.width * 0.03,
 
-  child: SizedBox(
-    // ANTES (não responsivo):
-    // width: 40.0,
-    // height: 40.0,
+            child: SizedBox(
+              // ANTES (não responsivo):
+              // width: 40.0,
+              // height: 40.0,
 
-    // AGORA (responsivo):
-    // O botão terá 12% da largura da tela.
-    width: size.width * 0.1, 
-    height: size.width * 0.095, // <-- Defina a ALTURA que você quer
-    child: FloatingActionButton.small(
-      backgroundColor: Colors.white,
-      onPressed: () async {
-        // ... seu código do onPressed continua aqui dentro ...
-        final currentProvider = Provider.of<RideProvider>(context, listen: false);
-        await currentProvider.initializeRealTimeLocation();
-        if (currentProvider.originPosition != null) {
-          if (mounted) {
-            _originController.text = await _logic.getAddressFromLatLng(
-                currentProvider.originPosition!.latitude,
-                currentProvider.originPosition!.longitude);
-          }
-          currentProvider.mapController?.animateCamera(
-            CameraUpdate.newLatLngZoom(currentProvider.originPosition!, 15),
-          );
-          if (currentProvider.destinationPosition != null) {
-            await currentProvider.restoreMapState();
-          } else {
-            await currentProvider.updateMarkersAndCircles();
-          }
-        }
-        _checkAndUpdateLocationsReady();
-      },
-      child: const Icon(Icons.my_location, color: Colors.blue),
-    ),
-  ),
-),
+              // AGORA (responsivo):
+              // O botão terá 12% da largura da tela.
+              width: size.width * 0.1,
+              height: size.width * 0.095, // <-- Defina a ALTURA que você quer
+              child: FloatingActionButton.small(
+                backgroundColor: Colors.white,
+                onPressed: () async {
+                  // ... seu código do onPressed continua aqui dentro ...
+                  final currentProvider =
+                      Provider.of<RideProvider>(context, listen: false);
+                  await currentProvider.initializeRealTimeLocation();
+                  if (currentProvider.originPosition != null) {
+                    if (mounted) {
+                      _originController.text =
+                          await _logic.getAddressFromLatLng(
+                              currentProvider.originPosition!.latitude,
+                              currentProvider.originPosition!.longitude);
+                    }
+                    currentProvider.mapController?.animateCamera(
+                      CameraUpdate.newLatLngZoom(
+                          currentProvider.originPosition!, 15),
+                    );
+                    if (currentProvider.destinationPosition != null) {
+                      await currentProvider.restoreMapState();
+                    } else {
+                      await currentProvider.updateMarkersAndCircles();
+                    }
+                  }
+                  _checkAndUpdateLocationsReady();
+                },
+                child: const Icon(Icons.my_location, color: Colors.blue),
+              ),
+            ),
+          ),
           Positioned(
             bottom: size.height * 0.685,
             left: size.width * 0.05,

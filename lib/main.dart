@@ -19,8 +19,8 @@ import 'package:syt/notifications/Ui/notifications.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/data/provider/AnimateCamera.dart';
-import 'package:syt/payment/Ui/PaymentScreen.dart';
-import 'package:syt/payment/data/provider/PaymentProvider.dart';
+import 'package:syt/paymentRevolut/Ui/payment_revolut.dart';
+import 'package:syt/paymentRevolut/data/provider/payment_provider_revolut.dart';
 import 'package:syt/requestRidePage/data/provider/funcs/RideProvider.dart';
 import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/RoutesTripPage.dart';
 import 'package:syt/tripPage/data/provider/CodeTrip.dart';
@@ -61,7 +61,7 @@ Future<void> main() async {
   // ─── providers que já existiam (AppInitialization, ChatProvider, etc.) ───
   ChangeNotifierProvider(create: (_) => AppInitializationProvider()),
   ChangeNotifierProvider(create: (_) => ChatProvider()),
-  ChangeNotifierProvider(create: (_) => PaymentProvider()),
+  ChangeNotifierProvider(create: (_) => PaymentProviderRevolut()),
   ChangeNotifierProvider(create: (_) => RideProviderA()),
   ChangeNotifierProvider(create: (_) => RideProvider()),
   // …
@@ -178,7 +178,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               originCoordinates: const LatLng(0, 0),
               destinationCoordinates: const LatLng(0, 0),
             ),
-        '/paymentScreen': (context) => PaymentScreen(),
+        '/paymentScreen': (context) => PaymentScreenRevolut(),
       },
     );
   }

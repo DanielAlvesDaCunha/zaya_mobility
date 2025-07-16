@@ -7,8 +7,8 @@ import 'package:syt/feature/paymentStripe/addAmount/ui/add_amount_screen.dart';
 import 'package:syt/feature/paymentStripe/walletScreen/presentation/wallet_screen.dart';
 import 'package:syt/historyTrips/Ui/HistoryPage.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
-import 'package:syt/payment/Ui/PaymentScreen.dart';
-import 'package:syt/payment/data/provider/PaymentProvider.dart';
+import 'package:syt/paymentRevolut/Ui/payment_revolut.dart';
+import 'package:syt/paymentRevolut/data/provider/payment_provider_revolut.dart';
 
 class DrawerConfig extends StatefulWidget {
   final VoidCallback onSettingsTap;
@@ -143,7 +143,7 @@ class _DrawerConfigState extends State<DrawerConfig> {
                     title: Text('Pagamentos', style: TextStyle(fontSize: fontLarge)),
                     onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const WalletScreen()),
+                      MaterialPageRoute(builder: (_) => const PaymentScreenRevolut()),
                     ),
                   ),
                 

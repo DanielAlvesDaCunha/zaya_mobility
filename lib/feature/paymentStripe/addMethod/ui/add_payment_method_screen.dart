@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:syt/feature/paymentStripe/payment/provider/payment_provider.dart';
-import 'package:syt/payment/data/provider/PaymentProvider.dart';
+import 'package:syt/paymentRevolut/data/provider/payment_provider_revolut.dart';
 
 class AddPaymentMethodScreen extends StatefulWidget {
   const AddPaymentMethodScreen({super.key});
