@@ -6,11 +6,15 @@ import 'package:geocoding/geocoding.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
+import 'package:syt/feature/pay_for_travel/provider/pay_for_travel_provider.dart';
 import 'package:syt/main.dart';
 import 'package:syt/requestRidePage/Ui/popUp/PopUpSaldo.dart';
 import 'package:syt/requestRidePage/Ui/popUpConfirm/ConfirmPopUp.dart';
+import 'package:syt/requestRidePage/Ui/widgets/buttons/confirm_ride_button.dart';
+import 'package:syt/requestRidePage/Ui/widgets/buttons/payment_info_card.dart';
 import 'package:syt/requestRidePage/Ui/widgets/currentStep/CurrentStep.dart';
 import 'package:syt/requestRidePage/Ui/widgets/driver/MotoristasSheet.dart';
+import 'package:syt/requestRidePage/Ui/widgets/payment_footer.dart';
 import 'package:syt/requestRidePage/data/provider/determineposition/LogicRide.dart';
 import 'package:syt/requestRidePage/Ui/widgets/editLocation/MapEditPage.dart';
 import 'package:syt/requestRidePage/data/provider/funcs/RideProvider.dart';
@@ -128,10 +132,12 @@ class _RideRequestPageState extends State<RideRequestPage>
         _initializeRideDataAndMap();
       }
     });
+    Provider.of<PayForTravelProvider>(context, listen: false).resetState();
   }
 
   @override
   void dispose() {
+    Provider.of<PayForTravelProvider>(context, listen: false).resetState();
     _driverTrackingTimer?.cancel();
     _locationUpdateTimer?.cancel();
     waitingTimer?.cancel();
@@ -142,13 +148,30 @@ class _RideRequestPageState extends State<RideRequestPage>
 
   void _checkAndUpdateLocationsReady() {
     if (!mounted) return;
-    final provider = Provider.of<RideProvider>(context, listen: false);
-    setState(() {
-      _areLocationsReady = provider.originPosition != null &&
-          provider.destinationPosition != null;
-    });
-    debugPrint(
-        "[RideRequestPage] _checkAndUpdateLocationsReady: $_areLocationsReady (Provider Origin: ${provider.originPosition}, Provider Dest: ${provider.destinationPosition})");
+    
+    final rideProvider = Provider.of<RideProvider>(context, listen: false);
+    final payProvider = Provider.of<PayForTravelProvider>(context, listen: false);
+
+    final bool wereLocationsReady = _areLocationsReady;
+    final bool areNowReady = rideProvider.originPosition != null &&
+          rideProvider.destinationPosition != null;
+
+    // 1. Se as localizações acabaram de ficar prontas...
+    if (!wereLocationsReady && areNowReady) {
+      // 2. ...a verificação de preço e saldo é disparada AUTOMATICAMENTE.
+      payProvider.checkPriceAndBalance(
+        origin: rideProvider.originPosition!,
+        destination: rideProvider.destinationPosition!,
+        vehicleCategory: widget.selectedCar,
+      );
+    }
+    
+    // 3. O estado da tela é atualizado para que os widgets possam ser habilitados.
+    if (_areLocationsReady != areNowReady) {
+      setState(() {
+        _areLocationsReady = areNowReady;
+      });
+    }
   }
 
   Future<void> _initializeRideDataAndMap() async {
@@ -481,6 +504,10 @@ class _RideRequestPageState extends State<RideRequestPage>
     _locationUpdateTimer = null;
     waitingTimer?.cancel();
     waitingTimer = null;
+    if (mounted) {
+      Provider.of<PayForTravelProvider>(context, listen: false).resetState();
+    }
+
     setState(() {
       isRequestingRide = false;
       isWaitingDriverAcceptance = false;
@@ -489,75 +516,48 @@ class _RideRequestPageState extends State<RideRequestPage>
     _prm.dispose();
   }
 
-  @override
+   @override
   Widget build(BuildContext context) {
-    debugPrint(
-        "[RideRequestPage] build() - isRequestingRide=$isRequestingRide, isWaitingDriverAcceptance=$isWaitingDriverAcceptance, isDriverConfirmed=$isDriverConfirmed, currentStep=$currentStep");
     final size = MediaQuery.of(context).size;
     final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
-    final rideProvider = Provider.of<RideProvider>(context);
 
     return Scaffold(
       body: Stack(
         children: [
-// Google Map
-
           Consumer<RideProvider>(
             builder: (context, rideProvider, child) {
               return GoogleMap(
                 initialCameraPosition: CameraPosition(
-                  target: rideProvider.originPosition ?? LatLng(0, 0),
+                  target: rideProvider.originPosition ?? const LatLng(0, 0),
                   zoom: 15,
                 ),
-
                 markers: rideProvider.markers,
-
-                polylines:
-                    rideProvider.polylines, // Garante que a rota seja exibida
-
+                polylines: rideProvider.polylines,
                 circles: rideProvider.circles,
-                myLocationButtonEnabled: false, //  ← remove o botão padrão
-
-                myLocationEnabled: true, // Garante que os círculos apareçam
-
+                myLocationButtonEnabled: false,
+                myLocationEnabled: true,
                 onMapCreated: (GoogleMapController controller) async {
                   rideProvider.mapController = controller;
-
                   if (rideProvider.originPosition != null) {
                     controller.animateCamera(
-                      CameraUpdate.newLatLngZoom(
-                          rideProvider.originPosition!, 15),
+                      CameraUpdate.newLatLngZoom(rideProvider.originPosition!, 30),
                     );
                   }
-
-                  debugPrint("📌 [RideRequestPage] Atualizando mapa...");
-
                   await rideProvider.restoreMapState();
                 },
               );
             },
           ),
           Positioned(
-            // Você já faz isso de forma responsiva (ótimo!)
             bottom: size.height * 0.107,
             right: size.width * 0.03,
-
             child: SizedBox(
-              // ANTES (não responsivo):
-              // width: 40.0,
-              // height: 40.0,
-
-              // AGORA (responsivo):
-              // O botão terá 12% da largura da tela.
               width: size.width * 0.1,
-              height: size.width * 0.095, // <-- Defina a ALTURA que você quer
+              height: size.width * 0.095,
               child: FloatingActionButton.small(
                 backgroundColor: Colors.white,
                 onPressed: () async {
-                  // ... seu código do onPressed continua aqui dentro ...
-                  final currentProvider =
-                      Provider.of<RideProvider>(context, listen: false);
+                  final currentProvider = Provider.of<RideProvider>(context, listen: false);
                   await currentProvider.initializeRealTimeLocation();
                   if (currentProvider.originPosition != null) {
                     if (mounted) {
@@ -567,8 +567,7 @@ class _RideRequestPageState extends State<RideRequestPage>
                               currentProvider.originPosition!.longitude);
                     }
                     currentProvider.mapController?.animateCamera(
-                      CameraUpdate.newLatLngZoom(
-                          currentProvider.originPosition!, 15),
+                      CameraUpdate.newLatLngZoom(currentProvider.originPosition!, 15),
                     );
                     if (currentProvider.destinationPosition != null) {
                       await currentProvider.restoreMapState();
@@ -595,130 +594,74 @@ class _RideRequestPageState extends State<RideRequestPage>
             ),
           ),
 
-// Botão Confirmar/Cancelar
-
-          Positioned(
-            bottom: size.height * 0.028,
-            left: size.width * 0.15,
-            right: size.width * 0.15,
-            child: isRequestingRide || isWaitingDriverAcceptance
-                ? GradientButton(
-                    text: "Cancelar Corrida",
-                    onPressed: () {
-                      debugPrint(
-                          "[RideRequestPage] Botão 'Cancelar Corrida' pressionado.");
+          if (isRequestingRide || isWaitingDriverAcceptance)
+            Positioned(
+              bottom: size.height * 0.028,
+              left: size.width * 0.15,
+              right: size.width * 0.15,
+              child: GradientButton(
+                text: "Cancelar Corrida",
+                onPressed: _disconnectRide,
+              ),
+            )
+          else
+            // MODIFICADO: Aumentei as margens laterais para diminuir a largura
+            Positioned(
+              bottom: size.height * 0.028,
+              left: size.width * 0.15,
+              right: size.width * 0.15,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const PaymentInfoCard(),
+                  SizedBox(height: size.height * 0.011),
+                  // O SizedBox foi removido, o botão agora preenche o espaço do Positioned
+                  ConfirmRideButton(
+                    areLocationsReady: _areLocationsReady,
+                    selectedCar: widget.selectedCar,
+                    onPaymentConfirmed: () {
+                      if (!mounted) return;
+                      
+                      final rideProvider = Provider.of<RideProvider>(context, listen: false);
 
                       setState(() {
-                        isRequestingRide = false;
-
-                        isWaitingDriverAcceptance = false;
-
+                        isRequestingRide = true;
                         currentStep = 1;
                       });
+
+                      _prm.startSearching(
+                        origin: rideProvider.originPosition!,
+                        destination: rideProvider.destinationPosition!,
+                        vehicleCategory: widget.selectedCar,
+                        onDriversFound: (drivers) {
+                          if (!mounted) return;
+                          _logic.originPosition = rideProvider.originPosition;
+                          _logic.destinationPosition = rideProvider.destinationPosition;
+                          setState(() => currentStep = 2);
+                          _exibirMotoristasProximos(drivers);
+                        },
+                        onError: (err) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text("Ocorreu um erro: ${err.message}")),
+                          );
+                          _disconnectRide();
+                        },
+                      );
                     },
-                  )
-                : GradientButton(
-                    text: isDriverConfirmed
-                        ? 'Cancelar Corrida'
-                        : 'Confirmar Corrida',
-
-                    onPressed: (isDriverConfirmed ||
-                            _areLocationsReady) // Habilita se motorista confirmado OU localizações prontas
-
-                        ? () {
-                            if (isDriverConfirmed) {
-// Lógica para "Cancelar Corrida" (quando motorista já foi confirmado)
-
-                              debugPrint(
-                                  "[RideRequestPage] Botão 'Cancelar Corrida' (driver confirmed) pressionado.");
-
-                              setState(() {
-                                isDriverConfirmed = false;
-
-                                isRequestingRide = false;
-
-                                isWaitingDriverAcceptance = false;
-
-                                currentStep = 1;
-                              });
-
-                              _disconnectRide();
-                            } else {
-// Lógica para "Confirmar Corrida"
-
-// Neste ponto, _areLocationsReady é true, então provider.originPosition e provider.destinationPosition não são nulos.
-
-                              final provider = Provider.of<RideProvider>(
-                                  context,
-                                  listen: false);
-
-// Verificação defensiva extra (opcional, pois _areLocationsReady já deveria garantir)
-
-                              if (provider.originPosition == null ||
-                                  provider.destinationPosition == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                    content: Text(
-                                        "Erro: Origem ou destino não definidos. Por favor, tente novamente.")));
-
-                                return;
-                              }
-
-                              setState(() {
-                                isRequestingRide = true;
-
-                                currentStep = 1;
-                              });
-                              _prm.startSearching(
-                                origin: provider.originPosition!,
-                                destination: provider.destinationPosition!,
-                                vehicleCategory: widget.selectedCar,
-                                onDriversFound: (drivers) {
-                                  if (!mounted) return;
-
-                                  // 🔄 NEW ─ sincroniza antes de exibir
-                                  _logic.originPosition =
-                                      provider.originPosition;
-                                  _logic.destinationPosition =
-                                      provider.destinationPosition;
-                                  // ──────────────────────────────
-
-                                  setState(() => currentStep = 2);
-                                  _exibirMotoristasProximos(drivers);
-                                },
-                                onError: (err) {
-                                  if (err.code == 'INSUFFICIENT_BALANCE') {
-                                    _handleNoBalance(); // 👈 chama popup/limpeza
-                                  } else {
-                                    // trate outros erros
-                                  }
-                                },
-                              );
-                            }
-                          }
-                        : null, // Botão desabilitado se não estiver em estado de cancelar OU se localizações não estiverem prontas
                   ),
-          ),
-
+                ],
+              ),
+            ),
+          
           RideRequestStatusOverlay(
-            screenHeight: screenHeight,
+            screenHeight: screenWidth,
             screenWidth: screenWidth,
             currentStep: currentStep,
             opacityAnimation: _opacityAnimation,
             isRequestingRide: isRequestingRide,
             isWaitingDriverAcceptance: isWaitingDriverAcceptance,
             onCancel: () async {
-              debugPrint(
-                  "[RideRequestPage] Botão 'Cancelar Solicitação' pressionado.");
-
               await _disconnectRide();
-
-              setState(() {
-                isRequestingRide = false;
-
-                isWaitingDriverAcceptance = false;
-
-                currentStep = 1;
-              });
             },
           ),
         ],
