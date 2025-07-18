@@ -30,7 +30,7 @@ class ConfirmRideButton extends StatelessWidget {
                   await payProvider.handlePaymentAction(
                     origin: rideProvider.originPosition!,
                     destination: rideProvider.destinationPosition!,
-                    vehicleCategory: selectedCar,
+                    vehicleCategory: selectedCar, context: context,
                   );
 
                   if (payProvider.status == CheckoutStatus.paymentConfirmed) {

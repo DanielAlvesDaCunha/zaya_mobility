@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:syt/universalWidgets/GradientButton.dart';
 
-class RideRequestStatusOverlay extends StatelessWidget {
+class CurrentStepOverlay extends StatelessWidget {
   final double screenHeight;
   final double screenWidth;
   final int currentStep;
@@ -10,7 +10,7 @@ class RideRequestStatusOverlay extends StatelessWidget {
   final bool isWaitingDriverAcceptance;
   final VoidCallback onCancel;
 
-  const RideRequestStatusOverlay({
+  const CurrentStepOverlay({
     Key? key,
     required this.screenHeight,
     required this.screenWidth,
@@ -28,9 +28,9 @@ class RideRequestStatusOverlay extends StatelessWidget {
       case 2:
         return "Motoristas Encontrados";
       case 3:
-        return "Espere o Motorista Confirmar";
+        return "Aguardando Confirmação";
       case 4:
-        return "Corrida confirmada!";
+        return "Corrida Confirmada!";
       default:
         return "";
     }
@@ -39,13 +39,13 @@ class RideRequestStatusOverlay extends StatelessWidget {
   String getStepSubtitle(int step) {
     switch (step) {
       case 1:
-        return "Procurando motoristas disponíveis...";
+        return "A procurar motoristas disponíveis...";
       case 2:
-        return "Motoristas encontrados! Selecione um para a corrida.";
+        return "Selecione um motorista para a corrida.";
       case 3:
-        return "Espere a resposta do motorista selecionado...";
+        return "Aguarde a resposta do motorista...";
       case 4:
-        return "Motorista confirmado! Preparando sua corrida.";
+        return "O seu motorista está a caminho!";
       default:
         return "";
     }
@@ -55,16 +55,26 @@ class RideRequestStatusOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!(isRequestingRide || isWaitingDriverAcceptance)) return const SizedBox.shrink();
 
+    final double horizontalPadding = screenWidth * 0.05;
+    final double titleFontSize = screenWidth * 0.045;
+    final double subtitleFontSize = screenWidth * 0.035;
+
     return Positioned(
-      bottom: screenHeight * 0.0020,
-      left: screenWidth * 0.001,
-      right: screenWidth * 0.001,
+      bottom: 0,
+      left: 0,
+      right: 0,
       child: Container(
-        height: screenHeight * 0.219,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        // ⭐ CORREÇÃO AQUI: O padding superior foi aumentado ⭐
+        // O valor do 'top' (segundo parâmetro) foi aumentado para dar mais espaço.
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          screenHeight * 0.04, // Mais padding no topo
+          horizontalPadding,
+          MediaQuery.of(context).padding.bottom + (screenHeight * 0.02), // Padding na base
+        ),
         decoration: const BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           boxShadow: [
             BoxShadow(
               color: Colors.black26,
@@ -77,40 +87,55 @@ class RideRequestStatusOverlay extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Indicador de progresso com piscar
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: List.generate(5, (index) {
-                final Color baseColor = index < currentStep ? Colors.blue : Colors.grey[300]!;
+                final bool isActive = index < currentStep;
+                final bool isCurrent = index == currentStep - 1;
+
                 Widget indicator = Container(
-                  height: screenHeight * 0.0065,
-                  width: screenWidth * 0.16,
+                  height: screenHeight * 0.014,width: screenWidth * 0.16,
                   decoration: BoxDecoration(
-                    color: baseColor,
-                    borderRadius: BorderRadius.circular(2),
+                    color: isActive ? Colors.blue : Colors.grey[300]!,
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 );
-                if (index == currentStep - 1) {
+
+                if (isCurrent) {
                   indicator = FadeTransition(
                     opacity: opacityAnimation,
                     child: indicator,
                   );
                 }
-                return indicator;
+
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: index < 4 ? 4.0 : 0),
+                    child: indicator,
+                  ),
+                );
               }),
             ),
-            SizedBox(height: screenHeight * 0.01),
+            SizedBox(height: screenHeight * 0.025),
             Text(
               getStepTitle(currentStep),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: titleFontSize,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             SizedBox(height: screenHeight * 0.01),
             Text(
               getStepSubtitle(currentStep),
-              style: const TextStyle(fontSize: 14, color: Colors.grey),
+              style: TextStyle(
+                fontSize: subtitleFontSize,
+                color: Colors.grey,
+              ),
             ),
-            SizedBox(height: screenHeight * 0.01),
-            const Divider(),
+            SizedBox(height: screenHeight * 0.025),
+            Divider(
+              color: Colors.grey[300],
+              thickness: 1,
+            ),
             SizedBox(
               width: double.infinity,
               child: GradientButton(

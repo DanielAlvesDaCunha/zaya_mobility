@@ -9,9 +9,10 @@ class PaymentInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<PayForTravelProvider>(
       builder: (context, payProvider, child) {
-        // O card não deve aparecer no estado inicial ou se o pagamento já foi confirmado.
-        if (payProvider.status == CheckoutStatus.initial ||
-            payProvider.status == CheckoutStatus.paymentConfirmed) {
+        // ⭐ CORREÇÃO AQUI ⭐
+        // O card agora só some no estado inicial. Ele permanecerá visível
+        // durante a verificação e mesmo após a confirmação.
+        if (payProvider.status == CheckoutStatus.initial) {
           return const SizedBox.shrink();
         }
 
@@ -29,7 +30,7 @@ class PaymentInfoCard extends StatelessWidget {
               children: [
                 const SizedBox(
                   height: 20,
-                  width: 10,
+                  width: 20,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 ),
                 const SizedBox(width: 16),
@@ -49,12 +50,17 @@ class PaymentInfoCard extends StatelessWidget {
               ],
             );
             break;
+          
+          // ⭐ MUDANÇA AQUI ⭐
+          // Juntamos os dois estados para mostrar a mesma mensagem de sucesso.
           case CheckoutStatus.balanceVerified_ReadyToConfirm:
+          case CheckoutStatus.paymentConfirmed:
             content = const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(Icons.check_circle, color: Colors.green),
-                Text('Saldo OK. Pronto para confirmar.'),
+                SizedBox(width: 8),
+                Text('Saldo OK. Procurando motorista...'),
               ],
             );
             break;

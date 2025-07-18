@@ -599,8 +599,7 @@ Widget build(BuildContext context) {
                     maxDistance: 5000,
                     vehicleCategory: _selectedCar,
                   );
-                  debugPrint(
-                      "[PassengerHomeScreen] Resposta da API: $response");
+                  
 
                   Navigator.push(
                     context,

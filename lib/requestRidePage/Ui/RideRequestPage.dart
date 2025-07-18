@@ -12,7 +12,7 @@ import 'package:syt/requestRidePage/Ui/popUp/PopUpSaldo.dart';
 import 'package:syt/requestRidePage/Ui/popUpConfirm/ConfirmPopUp.dart';
 import 'package:syt/requestRidePage/Ui/widgets/buttons/confirm_ride_button.dart';
 import 'package:syt/requestRidePage/Ui/widgets/buttons/payment_info_card.dart';
-import 'package:syt/requestRidePage/Ui/widgets/currentStep/CurrentStep.dart';
+import 'package:syt/requestRidePage/Ui/widgets/currentStep/current_step_overlay.dart';
 import 'package:syt/requestRidePage/Ui/widgets/driver/MotoristasSheet.dart';
 import 'package:syt/requestRidePage/Ui/widgets/payment_footer.dart';
 import 'package:syt/requestRidePage/data/provider/determineposition/LogicRide.dart';
@@ -653,7 +653,7 @@ class _RideRequestPageState extends State<RideRequestPage>
               ),
             ),
           
-          RideRequestStatusOverlay(
+          CurrentStepOverlay(
             screenHeight: screenWidth,
             screenWidth: screenWidth,
             currentStep: currentStep,

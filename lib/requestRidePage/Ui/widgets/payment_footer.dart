@@ -120,7 +120,7 @@ class PaymentActionFooter extends StatelessWidget {
                         await payProvider.handlePaymentAction(
                           origin: rideProvider.originPosition!,
                           destination: rideProvider.destinationPosition!,
-                          vehicleCategory: selectedCar,
+                          vehicleCategory: selectedCar, context:  context,
                         );
 
                         // Se o pagamento for confirmado com sucesso, notifica a tela principal

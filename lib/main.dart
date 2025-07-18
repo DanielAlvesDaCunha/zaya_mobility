@@ -38,71 +38,68 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NotificationService.initialize();
 
-  await Hive.initFlutter(); // <<< INICIALIZAÇÃO IMPORTANTE
+  await Hive.initFlutter(); 
 
   Hive.registerAdapter(AppNotificationAdapter());
 
-  // Abrir as boxes que vão usar globalmente, antes do runApp()
   await Hive.openBox<AppNotification>('notifications');
   await Hive.openBox<String>('lastProcessedMessageTimestamps');
 
   await dotenv.load(
-      fileName: "assets/.env"); // Carregue aqui, antes do runApp()
+      fileName: "assets/.env"); 
   Stripe.publishableKey = dotenv.env['STRIPE_PUBLISHABLE_KEY']!;
 
-  // Inicializa o WorkManager se o rastreamento estiver habilitado
   SharedPreferences prefs = await SharedPreferences.getInstance();
 
   String? lastScreen = await _getLastScreen();
 
-  // Inicializa o MultiProvider e o MyApp
   runApp(
     MultiProvider(
       providers: [
-  // ─── providers que já existiam (AppInitialization, ChatProvider, etc.) ───
-  ChangeNotifierProvider(create: (_) => AppInitializationProvider()),
-  ChangeNotifierProvider(create: (_) => ChatProvider()),
-  ChangeNotifierProvider(create: (_) => PaymentProviderRevolut()),
-  ChangeNotifierProvider(create: (_) => RideProviderA()),
-  ChangeNotifierProvider(create: (_) => RideProvider()),
-  // …
+        ChangeNotifierProvider(create: (_) => AppInitializationProvider()),
+        ChangeNotifierProvider(create: (_) => ChatProvider()),
+        ChangeNotifierProvider(create: (_) => RideProviderA()),
+        ChangeNotifierProvider(create: (_) => RideProvider()),
+        ChangeNotifierProvider(
+          create: (_) => RideProvider(
+            routeApi: TomTomRouteApi(apiKey: dotenv.env['TOMTOM_API_KEY']!),
+          ),
+        ),
+        ChangeNotifierProvider(create: (_) => EstimatedArrivalProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => TripCodeProvider()),
+        ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
+        ChangeNotifierProvider(create: (_) => AnimateCamera()),
+        
+        // ⭐ PROVIDERS ADICIONADOS AQUI PARA CORRIGIR O ERRO ⭐
+        ChangeNotifierProvider<PassengerUnreadMessagesProvider>(
+          create: (_) {
+            final unread = PassengerUnreadMessagesProvider();
+            unread.syncCountsFromHive();
+            return unread;
+          },
+        ),
+        ChangeNotifierProxyProvider<PassengerUnreadMessagesProvider,
+            PassengerChatOrchestrator>(
+          create: (_) => PassengerChatOrchestrator(),
+          update: (_, unreadProvider, orchestrator) {
+            orchestrator ??= PassengerChatOrchestrator();
+            orchestrator.initialize(
+              unreadProvider: unreadProvider,
+              notificationsBox: Hive.box<AppNotification>('notifications'),
+            );
+            return orchestrator;
+          },
+        ),
+        // ⭐ FIM DA CORREÇÃO ⭐
 
-  /* 1. PassengerUnreadMessagesProvider  ➜  apenas UMA instância  */
-  ChangeNotifierProvider<PassengerUnreadMessagesProvider>(
-    create: (_) {
-      final unread = PassengerUnreadMessagesProvider();
-      unread.syncCountsFromHive();      // carrega contagens iniciais
-      return unread;
-    },
-  ),
+        ChangeNotifierProvider(create: (_) => PaymentProviderRevolut()),
 
-  /* 2. PassengerChatOrchestrator depende do provider acima          */
-  ChangeNotifierProxyProvider<PassengerUnreadMessagesProvider,
-      PassengerChatOrchestrator>(
-    create: (_) => PassengerChatOrchestrator(),            // singleton
-    update: (_, unreadProvider, orchestrator) {
-      orchestrator ??= PassengerChatOrchestrator();
-      orchestrator.initialize(
-        unreadProvider: unreadProvider,
-        notificationsBox: Hive.box<AppNotification>('notifications'),
-      );
-      return orchestrator;
-    },
-  ),
-
-  /* demais providers … */
-  ChangeNotifierProvider(
-    create: (_) => RideProvider(
-      routeApi: TomTomRouteApi(apiKey: dotenv.env['TOMTOM_API_KEY']!),
-    ),
-  ),
-  ChangeNotifierProvider(create: (_) => EstimatedArrivalProvider()),
-  ChangeNotifierProvider(create: (_) => NotificationProvider()),
-  ChangeNotifierProvider(create: (_) => TripCodeProvider()),
-  ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
-  ChangeNotifierProvider(create: (_) => AnimateCamera()),
-  ChangeNotifierProvider(create: (_) => PayForTravelProvider()),
-],
+        ChangeNotifierProxyProvider<PaymentProviderRevolut, PayForTravelProvider>(
+          create: (context) => PayForTravelProvider(null),
+          update: (context, paymentProvider, previous) => PayForTravelProvider(paymentProvider),
+        ),
+      ],
   
       child: MyApp(lastScreen: lastScreen),
     ),
@@ -120,6 +117,7 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -139,7 +137,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       debugPrint("🟢 Aplicativo reaberto.");
       prefs.setBool('isAppInBackground', false);
-      // Ao retomar, tenta atualizar o token novamente.
       await TokenService.getToken();
     }
   }
@@ -148,17 +145,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final appInit = context.watch<AppInitializationProvider>();
 
-    // Crie uma variável para o seu tema para não repetir código
     final sytAppTheme = ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: Colors.blue, // <<-- SUA COR PRINCIPAL AQUI
+        seedColor: Colors.blue,
       ),
       useMaterial3: true,
     );
 
     if (!appInit.isInitialized) {
       return MaterialApp(
-        // Adicione o tema aqui também
         theme: sytAppTheme,
         home: const EnterScreen(),
       );
@@ -168,10 +163,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'SYT',
-
-      // <<--- É AQUI QUE VOCÊ ADICIONA O TEMA PRINCIPAL!
       theme: sytAppTheme,
-
       home: const EnterScreen(),
       routes: {
         '/login': (context) => const LoginPassenger(),
@@ -180,7 +172,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               originCoordinates: const LatLng(0, 0),
               destinationCoordinates: const LatLng(0, 0),
             ),
-        '/paymentScreen': (context) => PaymentScreenRevolut(),
+        '/paymentScreen': (context) => const PaymentScreenRevolut(),
       },
     );
   }
