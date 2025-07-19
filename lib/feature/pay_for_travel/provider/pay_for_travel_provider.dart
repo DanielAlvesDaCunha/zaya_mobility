@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:syt/main.dart'; // Adicione se precisar do navigatorKey
 import 'package:syt/paymentRevolut/Ui/payment_web_view.dart';
-import 'package:syt/paymentRevolut/data/provider/payment_provider_revolut.dart';
 import 'package:syt/feature/pay_for_travel/service/pay_for_travel_service.dart';
 
 /// Enum para gerenciar o estado do fluxo de pagamento.
@@ -11,14 +11,11 @@ enum CheckoutStatus {
   priceDiscovered_InsufficientBalance,
   balanceVerified_ReadyToConfirm,
   paymentConfirmed,
-  error, needsTopUp,
+  error,
 }
 
 class PayForTravelProvider with ChangeNotifier {
-  final PaymentProviderRevolut? _paymentProvider;
-
-  PayForTravelProvider(this._paymentProvider);
-
+  // Suas propriedades existentes...
   CheckoutStatus _status = CheckoutStatus.initial;
   double? _estimatedPrice;
   String? _checkoutUrl;
@@ -30,15 +27,25 @@ class PayForTravelProvider with ChangeNotifier {
   double? get estimatedPrice => _estimatedPrice;
   String get errorMessage => _errorMessage;
 
+  /// 🎯 GETTER DE TEXTO DO BOTÃO REFINADO
+  /// Agora, cada estado tem um texto único para o usuário saber exatamente o que está acontecendo.
   String get buttonText {
     switch (_status) {
       case CheckoutStatus.loading:
         return 'Verificando...';
-      case CheckoutStatus.needsTopUp:
-        return 'Adicionar Saldo';
+      case CheckoutStatus.priceDiscovered_InsufficientBalance:
+        // Deixa claro que a ação é pagar um valor específico
+        return 'Pagar €${estimatedPrice?.toStringAsFixed(2) ?? '...'}';
+      case CheckoutStatus.balanceVerified_ReadyToConfirm:
+        // Texto específico para quando o saldo está OK e pronto para confirmar
+        return 'Confirmar Corrida';
+      case CheckoutStatus.paymentConfirmed:
+        return 'Buscando Motorista...';
       case CheckoutStatus.error:
         return 'Tentar Novamente';
-      default: // initial, paymentConfirmed
+      case CheckoutStatus.initial:
+      default:
+        // O estado inicial pode ter um texto genérico
         return 'Confirmar Corrida';
     }
   }
@@ -64,97 +71,129 @@ class PayForTravelProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// ⭐ MÉTODO ADICIONADO AQUI ⭐
-  /// Este método é chamado AUTOMATICAMENTE pela RideRequestPage
-  /// para iniciar a verificação de saldo assim que os endereços são definidos.
-  Future<void> checkPriceAndBalance({
-    required LatLng origin,
-    required LatLng destination,
-    required String vehicleCategory,
-  }) async {
-    // Previne chamadas múltiplas se já estiver a carregar.
-    if (_status == CheckoutStatus.loading) return;
+  /// MÉTODO DE VERIFICAÇÃO AUTOMÁTICA (sem alterações, já está perfeito)
+  // Dentro da classe PayForTravelProvider
 
-    _status = CheckoutStatus.loading;
-    notifyListeners();
+// Dentro da sua classe PayForTravelProvider
 
-    final result = await PayForTravelService.callPayForTravelApi(
-      origin: origin,
-      destination: destination,
-      vehicleCategory: vehicleCategory,
-    );
+Future<void> checkPriceAndBalance({
+  required LatLng origin,
+  required LatLng destination,
+  required String vehicleCategory,
+}) async {
+  if (status == CheckoutStatus.loading) return;
 
-    switch (result.status) {
-      case 'SUCCESS_HAS_BALANCE':
+  _status = CheckoutStatus.loading;
+  notifyListeners();
+
+  final result = await PayForTravelService.callPayForTravelApi(
+    origin: origin,
+    destination: destination,
+    vehicleCategory: vehicleCategory,
+  );
+
+  // ✅ CORREÇÃO APLICADA AQUI
+  // Agora o código é "à prova de falhas" e não quebra se a API retornar dados nulos.
+  switch (result.status) {
+    case 'SUCCESS_HAS_BALANCE':
+      // Usamos uma variável local e verificamos se ela não é nula.
+      final data = result.data;
+      if (data != null && data['trip_value'] != null) {
+        _estimatedPrice = (data['trip_value'] as num).toDouble();
         _status = CheckoutStatus.balanceVerified_ReadyToConfirm;
-        break;
-      case 'NEEDS_EXTERNAL_PAYMENT':
-        _estimatedPrice = (result.data!['paymentAmount'] as num).toDouble();
-        _checkoutUrl = result.data!['checkout_url'];
-        _status = CheckoutStatus.priceDiscovered_InsufficientBalance;
-        break;
-      case 'ERROR':
-        _errorMessage = result.errorMessage ?? 'Ocorreu um erro inesperado.';
+      } else {
+        // Se 'data' ou 'trip_value' for nulo, consideramos um erro.
+        _errorMessage = 'Resposta da API inválida: dados da corrida ausentes.';
         _status = CheckoutStatus.error;
-        break;
-    }
-    notifyListeners();
+      }
+      break;
+      
+    case 'NEEDS_EXTERNAL_PAYMENT':
+      // Aplicamos a mesma segurança aqui.
+      final data = result.data;
+      if (data != null && data['paymentAmount'] != null && data['checkout_url'] != null) {
+        _estimatedPrice = (data['paymentAmount'] as num).toDouble();
+        _checkoutUrl = data['checkout_url'];
+        _status = CheckoutStatus.priceDiscovered_InsufficientBalance;
+      } else {
+        // Se 'data' ou outros campos essenciais forem nulos, é um erro.
+        _errorMessage = 'Resposta da API inválida: dados de pagamento ausentes.';
+        _status = CheckoutStatus.error;
+      }
+      break;
+      
+    case 'ERROR':
+      _errorMessage = result.errorMessage ?? 'Ocorreu um erro inesperado.';
+      _status = CheckoutStatus.error;
+      break;
   }
-
-  /// Este método é chamado apenas quando o UTILIZADOR CLICA no botão.
+  notifyListeners();
+}
+  /// 🎯 HANDLEPAYMENTACTION REFINADO COM SWITCH
+  /// Usar um `switch` torna a lógica de cada estado mais fácil de ler e garante que apenas
+  /// o código para o estado atual seja executado.
   Future<void> handlePaymentAction({
     required BuildContext context,
     required LatLng origin,
     required LatLng destination,
     required String vehicleCategory,
   }) async {
-    // Se o saldo já foi verificado, confirma a corrida.
-    if (_status == CheckoutStatus.balanceVerified_ReadyToConfirm) {
-      _status = CheckoutStatus.paymentConfirmed;
-      notifyListeners();
+    // Previne cliques múltiplos enquanto uma ação já está em andamento
+    if (_status == CheckoutStatus.loading || _status == CheckoutStatus.paymentConfirmed) {
       return;
     }
 
-    // Se o estado for para adicionar saldo, abre a WebView.
-    if (_status == CheckoutStatus.priceDiscovered_InsufficientBalance) {
-      if (_checkoutUrl != null && context.mounted) {
-        final bool? paymentResult = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute(builder: (context) => PaymentWebViewScreen(url: _checkoutUrl!)),
-        );
+    switch (_status) {
+      // CASO PRINCIPAL: Saldo já verificado. Ação: Apenas confirma.
+      case CheckoutStatus.balanceVerified_ReadyToConfirm:
+        print("✅ Saldo OK. Apenas confirmando a corrida (sem re-verificar).");
+        _status = CheckoutStatus.paymentConfirmed;
+        notifyListeners(); // Isso notificará o PaymentActionFooter para iniciar a corrida.
+        break;
 
-        if (paymentResult == true && context.mounted) {
-          await _verifyBalanceAfterPayment(context, origin: origin, destination: destination, vehicleCategory: vehicleCategory);
-        } else if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Pagamento cancelado."), backgroundColor: Colors.red),
+      // CASO DE PAGAMENTO EXTERNO: Saldo insuficiente. Ação: Abrir WebView.
+      case CheckoutStatus.priceDiscovered_InsufficientBalance:
+        print("💳 Saldo insuficiente. Abrindo WebView de pagamento.");
+        if (_checkoutUrl != null && context.mounted) {
+          final bool? paymentResult = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(builder: (context) => PaymentWebViewScreen(url: _checkoutUrl!)),
           );
-        }
-      }
-      return;
-    }
 
-    // Se o estado for inicial ou erro, o clique no botão força uma nova verificação.
-    if (_status == CheckoutStatus.initial || _status == CheckoutStatus.error) {
-       await checkPriceAndBalance(
-        origin: origin,
-        destination: destination,
-        vehicleCategory: vehicleCategory,
-      );
+          if (paymentResult == true && context.mounted) {
+            await _verifyBalanceAfterPayment(context, origin: origin, destination: destination, vehicleCategory: vehicleCategory);
+          } else if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text("Pagamento cancelado."), backgroundColor: Colors.red),
+            );
+          }
+        }
+        break;
+
+      // CASO DE FALLBACK: Estado inicial ou erro. Ação: Forçar nova verificação.
+      case CheckoutStatus.initial:
+      case CheckoutStatus.error:
+      default:
+        print("🔄 Estado inicial/erro. Forçando nova verificação manual.");
+        await checkPriceAndBalance(
+          origin: origin,
+          destination: destination,
+          vehicleCategory: vehicleCategory,
+        );
+        break;
     }
   }
 
-  /// Método privado para verificar o saldo após o pagamento na WebView.
+  /// Método privado para verificar o saldo APÓS o pagamento (sem alterações)
   Future<void> _verifyBalanceAfterPayment(BuildContext context, {
     required LatLng origin,
     required LatLng destination,
     required String vehicleCategory,
   }) async {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Pagamento recebido! Atualizando saldo..."), backgroundColor: Colors.blue),
+      const SnackBar(content: Text("Pagamento recebido! Verificando novo saldo..."), backgroundColor: Colors.blue),
     );
-
-    // Re-chama a verificação principal para obter o novo status do saldo.
+    // Aqui a re-verificação é NECESSÁRIA e esperada.
     await checkPriceAndBalance(
       origin: origin,
       destination: destination,

@@ -95,10 +95,8 @@ Future<void> main() async {
 
         ChangeNotifierProvider(create: (_) => PaymentProviderRevolut()),
 
-        ChangeNotifierProxyProvider<PaymentProviderRevolut, PayForTravelProvider>(
-          create: (context) => PayForTravelProvider(null),
-          update: (context, paymentProvider, previous) => PayForTravelProvider(paymentProvider),
-        ),
+        ChangeNotifierProvider(create: (_) => PayForTravelProvider()),
+
       ],
   
       child: MyApp(lastScreen: lastScreen),

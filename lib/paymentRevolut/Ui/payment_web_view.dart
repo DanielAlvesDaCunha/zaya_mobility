@@ -1,4 +1,3 @@
-// payment_webview_screen.dart
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -37,13 +36,11 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
             debugPrint('WebView: Página carregada: $url');
           },
           onNavigationRequest: (NavigationRequest request) {
-            // ⭐ IMPORTANTE: Você precisa descobrir as URLs de redirecionamento
-            // da Revolut para sucesso e falha e substituí-las abaixo.
-            // Estes são apenas exemplos.
+            // ⭐ IMPORTANTE: Substitua pelas suas URLs de redirecionamento reais.
             if (request.url.contains('payment-success')) { // Exemplo
               debugPrint('Pagamento concluído com sucesso, fechando WebView.');
               Navigator.pop(context, true); // Retorna 'true' para sucesso
-              return NavigationDecision.prevent; // Impede o redirecionamento
+              return NavigationDecision.prevent;
             }
             if (request.url.contains('payment-cancelled')) { // Exemplo
               debugPrint('Pagamento cancelado, fechando WebView.');
@@ -51,7 +48,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
               return NavigationDecision.prevent;
             }
 
-            return NavigationDecision.navigate; // Permite que a navegação continue
+            return NavigationDecision.navigate;
           },
           onWebResourceError: (WebResourceError error) {
             debugPrint(
@@ -63,15 +60,58 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
       ..loadRequest(Uri.parse(widget.url));
   }
 
+  // ⭐ MÉTODO ADICIONADO PARA MOSTRAR O DIÁLOGO DE CONFIRMAÇÃO
+  void _showCancelConfirmationDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false, // Impede que o usuário feche clicando fora
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          title: const Text('Sair do Pagamento?'),
+          content: const Text(
+              'Se você já efetuou o pagamento, por favor, aguarde alguns segundos pela confirmação automática.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop(); // Apenas fecha o diálogo
+              },
+              child: const Text('Aguardar'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop(); // Fecha o diálogo
+                Navigator.of(context).pop(false); // Fecha a WebView (sinaliza cancelamento)
+              },
+              child: const Text('Sair Mesmo Assim', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Finalizar Pagamento'),
+        // ⭐ MODIFICADO: O botão 'X' agora chama o diálogo de confirmação
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).pop(false), // Retorna 'false' ao fechar
+          onPressed: _showCancelConfirmationDialog,
         ),
+        // ⭐ ADICIONADO: Um botão "Voltar" explícito que também chama o diálogo
+        actions: [
+           TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white, // Cor do texto e ícone
+            ),
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Voltar'),
+            onPressed: _showCancelConfirmationDialog,
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: Stack(
         children: [

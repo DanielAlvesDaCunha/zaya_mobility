@@ -54,17 +54,13 @@ class PayForTravelService {
       print('Resposta da API - body: ${response.body}');
 
       if (response.statusCode == 200) {
-        // Cenário 1: SUCESSO, mas o usuário NÃO TEM SALDO.
-        // A API retorna um objeto com 'checkout_url'.
         if (responseData.containsKey('checkout_url')) {
           return PayForTravelResult(status: 'NEEDS_EXTERNAL_PAYMENT', data: responseData);
         }
-        // Cenário 2: SUCESSO, e o usuário TEM SALDO.
-        // A API retorna um objeto com 'has_balance': true.
         else if (responseData.containsKey('has_balance') && responseData['has_balance'] == true) {
-          return PayForTravelResult(status: 'SUCCESS_HAS_BALANCE');
+          // ✅ LINHA CORRIGIDA AQUI
+          return PayForTravelResult(status: 'SUCCESS_HAS_BALANCE', data: responseData);
         }
-        // Cenário de fallback para uma resposta 200 inesperada.
         else {
           return PayForTravelResult(status: 'ERROR', errorMessage: 'Resposta inesperada do servidor.');
         }

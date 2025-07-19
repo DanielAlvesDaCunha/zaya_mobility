@@ -605,51 +605,44 @@ class _RideRequestPageState extends State<RideRequestPage>
               ),
             )
           else
-            // MODIFICADO: Aumentei as margens laterais para diminuir a largura
+            // ✅ ADICIONE ESTE NOVO BLOCO
             Positioned(
               bottom: size.height * 0.028,
-              left: size.width * 0.15,
-              right: size.width * 0.15,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const PaymentInfoCard(),
-                  SizedBox(height: size.height * 0.011),
-                  // O SizedBox foi removido, o botão agora preenche o espaço do Positioned
-                  ConfirmRideButton(
-                    areLocationsReady: _areLocationsReady,
-                    selectedCar: widget.selectedCar,
-                    onPaymentConfirmed: () {
+              left: 0,  // Ocupa a largura inteira
+              right: 0, // para centralizar o conteúdo interno do footer
+              child: PaymentActionFooter(
+                areLocationsReady: _areLocationsReady,
+                selectedCar: widget.selectedCar,
+                onPaymentConfirmed: () {
+                  // Esta função SÓ será chamada se o pagamento/saldo for verificado com sucesso.
+                  if (!mounted) return;
+                  
+                  final rideProvider = Provider.of<RideProvider>(context, listen: false);
+                  
+                  setState(() {
+                    isRequestingRide = true;
+                    currentStep = 1;
+                  });
+
+                  _prm.startSearching(
+                    origin: rideProvider.originPosition!,
+                    destination: rideProvider.destinationPosition!,
+                    vehicleCategory: widget.selectedCar,
+                    onDriversFound: (drivers) {
                       if (!mounted) return;
-                      
-                      final rideProvider = Provider.of<RideProvider>(context, listen: false);
-
-                      setState(() {
-                        isRequestingRide = true;
-                        currentStep = 1;
-                      });
-
-                      _prm.startSearching(
-                        origin: rideProvider.originPosition!,
-                        destination: rideProvider.destinationPosition!,
-                        vehicleCategory: widget.selectedCar,
-                        onDriversFound: (drivers) {
-                          if (!mounted) return;
-                          _logic.originPosition = rideProvider.originPosition;
-                          _logic.destinationPosition = rideProvider.destinationPosition;
-                          setState(() => currentStep = 2);
-                          _exibirMotoristasProximos(drivers);
-                        },
-                        onError: (err) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text("Ocorreu um erro: ${err.message}")),
-                          );
-                          _disconnectRide();
-                        },
-                      );
+                      _logic.originPosition = rideProvider.originPosition;
+                      _logic.destinationPosition = rideProvider.destinationPosition;
+                      setState(() => currentStep = 2);
+                      _exibirMotoristasProximos(drivers);
                     },
-                  ),
-                ],
+                    onError: (err) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text("Ocorreu um erro: ${err.message}")),
+                      );
+                      _disconnectRide();
+                    },
+                  );
+                },
               ),
             ),
           
