@@ -132,72 +132,88 @@ Future<void> checkPriceAndBalance({
   /// 🎯 HANDLEPAYMENTACTION REFINADO COM SWITCH
   /// Usar um `switch` torna a lógica de cada estado mais fácil de ler e garante que apenas
   /// o código para o estado atual seja executado.
-  Future<void> handlePaymentAction({
-    required BuildContext context,
-    required LatLng origin,
-    required LatLng destination,
-    required String vehicleCategory,
-  }) async {
-    // Previne cliques múltiplos enquanto uma ação já está em andamento
-    if (_status == CheckoutStatus.loading || _status == CheckoutStatus.paymentConfirmed) {
-      return;
-    }
+  // 🎯 CÓDIGO CORRIGIDO para handlePaymentAction
 
-    switch (_status) {
-      // CASO PRINCIPAL: Saldo já verificado. Ação: Apenas confirma.
-      case CheckoutStatus.balanceVerified_ReadyToConfirm:
-        print("✅ Saldo OK. Apenas confirmando a corrida (sem re-verificar).");
-        _status = CheckoutStatus.paymentConfirmed;
-        notifyListeners(); // Isso notificará o PaymentActionFooter para iniciar a corrida.
-        break;
-
-      // CASO DE PAGAMENTO EXTERNO: Saldo insuficiente. Ação: Abrir WebView.
-      case CheckoutStatus.priceDiscovered_InsufficientBalance:
-        print("💳 Saldo insuficiente. Abrindo WebView de pagamento.");
-        if (_checkoutUrl != null && context.mounted) {
-          final bool? paymentResult = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(builder: (context) => PaymentWebViewScreen(url: _checkoutUrl!)),
-          );
-
-          if (paymentResult == true && context.mounted) {
-            await _verifyBalanceAfterPayment(context, origin: origin, destination: destination, vehicleCategory: vehicleCategory);
-          } else if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Pagamento cancelado."), backgroundColor: Colors.red),
-            );
-          }
-        }
-        break;
-
-      // CASO DE FALLBACK: Estado inicial ou erro. Ação: Forçar nova verificação.
-      case CheckoutStatus.initial:
-      case CheckoutStatus.error:
-      default:
-        print("🔄 Estado inicial/erro. Forçando nova verificação manual.");
-        await checkPriceAndBalance(
-          origin: origin,
-          destination: destination,
-          vehicleCategory: vehicleCategory,
-        );
-        break;
-    }
+Future<void> handlePaymentAction({
+  required BuildContext context,
+  required LatLng origin,
+  required LatLng destination,
+  required String vehicleCategory,
+}) async {
+  if (_status == CheckoutStatus.loading || _status == CheckoutStatus.paymentConfirmed) {
+    return;
   }
+
+  switch (_status) {
+    case CheckoutStatus.balanceVerified_ReadyToConfirm:
+      _status = CheckoutStatus.paymentConfirmed;
+      notifyListeners();
+      break;
+
+    case CheckoutStatus.priceDiscovered_InsufficientBalance:
+      if (_checkoutUrl != null && context.mounted) {
+        // Apenas navegamos para a tela de pagamento.
+        await Navigator.push<bool>(
+          context,
+          MaterialPageRoute(builder: (context) => PaymentWebViewScreen(url: _checkoutUrl!)),
+        );
+
+        // ✅ MUDANÇA CRÍTICA:
+        // Independentemente de como o usuário saiu da WebView (clicando no X ou não),
+        // nós SEMPRE vamos verificar o saldo novamente. Isso garante que, se o pagamento
+        // foi feito, o app irá reconhecê-lo.
+        if (context.mounted) {
+          await _verifyBalanceAfterPayment(
+            context,
+            origin: origin,
+            destination: destination,
+            vehicleCategory: vehicleCategory,
+          );
+        }
+      }
+      break;
+
+    default:
+      await checkPriceAndBalance(
+        origin: origin,
+        destination: destination,
+        vehicleCategory: vehicleCategory,
+      );
+      break;
+  }
+}
 
   /// Método privado para verificar o saldo APÓS o pagamento (sem alterações)
-  Future<void> _verifyBalanceAfterPayment(BuildContext context, {
-    required LatLng origin,
-    required LatLng destination,
-    required String vehicleCategory,
-  }) async {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Pagamento recebido! Verificando novo saldo..."), backgroundColor: Colors.blue),
-    );
-    // Aqui a re-verificação é NECESSÁRIA e esperada.
-    await checkPriceAndBalance(
-      origin: origin,
-      destination: destination,
-      vehicleCategory: vehicleCategory,
-    );
+  // 🎯 CÓDIGO CORRIGIDO com a lógica de automação
+
+Future<void> _verifyBalanceAfterPayment(BuildContext context, {
+  required LatLng origin,
+  required LatLng destination,
+  required String vehicleCategory,
+}) async {
+  // Mostra um feedback visual para o usuário
+  if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Pagamento recebido! Confirmando sua corrida..."), backgroundColor: Colors.blue),
+      );
   }
+
+  // 1. Re-verifica o saldo com o backend (seu código já faz isso)
+  await checkPriceAndBalance(
+    origin: origin,
+    destination: destination,
+    vehicleCategory: vehicleCategory,
+  );
+
+  // 2. ✅ LÓGICA DE AUTOMAÇÃO (A PARTE QUE FALTAVA):
+  //    Agora, nós checamos o resultado da verificação acima.
+  //    Se a verificação confirmou que o saldo agora é suficiente...
+  if (_status == CheckoutStatus.balanceVerified_ReadyToConfirm) {
+    print("✅ Saldo verificado após pagamento. Confirmando a corrida automaticamente.");
+    
+    // 3. ...muda o estado para 'paymentConfirmed' para iniciar a busca do motorista.
+    _status = CheckoutStatus.paymentConfirmed;
+    notifyListeners(); // Isso irá notificar a UI para iniciar a corrida.
+  } 
+}
 }

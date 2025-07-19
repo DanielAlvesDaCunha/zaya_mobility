@@ -1,5 +1,6 @@
+// /lib/feature/chat/data/provider/chat_provider.dart
+
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:syt/feature/chat/data/models/chat_model.dart';
 import 'package:syt/feature/chat/data/provider/chat_manager.dart';
@@ -12,19 +13,23 @@ class ChatProvider extends ChangeNotifier {
   final List<ChatMessage> _messages = [];
   List<ChatMessage> get messages => List.unmodifiable(_messages);
 
-  StreamSubscription<ChatMessagePayload>? _sub;
-  final Set<String> _pendingTexts = {};
+  StreamSubscription<ChatMessagePayload>? _messageSubscription;
+  StreamSubscription<int>? _reconnectSubscription; // NOVO: Para gerenciar o listener de reconexão
 
   String? _loggedInUserEmail;
+
   ChatProvider() {
-  PassengerChatManager.onReconnected.listen((travelId) {
-    if (_travelId == travelId) {
-      debugPrint('[PassengerChatProvider] Detectado reconnect para #$travelId. Recriando listener...');
-      _recreateListener();
-    }
-  });
-}
+    // Salva a inscrição para poder cancelá-la depois
+    _reconnectSubscription = PassengerChatManager.onReconnected.listen((travelId) {
+      if (_travelId == travelId) {
+        debugPrint('[PassengerChatProvider] Detectado reconnect para #$travelId. Recriando listener...');
+        _recreateListener();
+      }
+    });
+  }
+
   Future<void> _fetchLoggedInUserEmail() async {
+    if (_loggedInUserEmail != null) return; // Evita buscas repetidas
     try {
       _loggedInUserEmail = await TokenService.getLoggedInUserEmail();
       if (_loggedInUserEmail == null) {
@@ -36,17 +41,13 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> init(int travelId) async {
-    if (_travelId == travelId && _sub != null) {
-      if (_loggedInUserEmail == null) {
-        await _fetchLoggedInUserEmail();
-      }
+    if (_travelId == travelId && _messageSubscription != null) {
       debugPrint("[PassengerChatProvider] init: Já inicializado para travelId #$travelId.");
       return;
     }
 
     _travelId = travelId;
     _messages.clear();
-    _pendingTexts.clear();
 
     await _fetchLoggedInUserEmail();
 
@@ -57,22 +58,18 @@ class ChatProvider extends ChangeNotifier {
     }
     notifyListeners();
 
-    // Abre todas conexões ativas ou garanta que chat do travelId esteja aberto
     await PassengerChatManager.openAllActive();
-
     await _recreateListener();
   }
 
   Future<void> _recreateListener() async {
-    await _sub?.cancel();
+    await _messageSubscription?.cancel(); // Cancela o listener de mensagens anterior
 
-    if (_travelId == null) {
-      debugPrint("[PassengerChatProvider] _recreateListener: travelId é null, não cria listener.");
-      return;
-    }
+    if (_travelId == null) return;
 
     try {
-      _sub = PassengerChatManager.streamFor(_travelId!)
+      // Salva a nova inscrição de mensagens
+      _messageSubscription = PassengerChatManager.streamFor(_travelId!)
           .listen(
             _onMessage,
             onError: (error) => debugPrint("[PassengerChatProvider] Erro stream: $error"),
@@ -84,63 +81,62 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
+  // MÉTODO send() SIMPLIFICADO
   Future<void> send(String text) async {
-  final msg = text.trim();
-  if (msg.isEmpty || _travelId == null) return;
+    final msg = text.trim();
+    if (msg.isEmpty || _travelId == null) return;
 
-  if (!PassengerChatManager.isChatOpen(_travelId!)) {
-    debugPrint("[PassengerChatProvider] Chat para #$_travelId não aberto. Tentando abrir...");
-    // Aqui você pode chamar PassengerChatManager.openChat(travelId, tripStartTime) se tiver a data de início
-    debugPrint("[PassengerChatProvider] Por enquanto não enviando, conexão ainda não pronta.");
-    return;
-  }
+    if (!PassengerChatManager.isChatOpen(_travelId!)) {
+      debugPrint("[PassengerChatProvider] Chat para #$_travelId não aberto.");
+      // Opcional: Adicionar uma mensagem de erro para o usuário
+      return;
+    }
 
-  if (!_pendingTexts.contains(msg)) {
-    _pendingTexts.add(msg);
-    _addMessage(ChatMessage(text: msg, isDriver: true, timestamp: DateTime.now()));
-
+    // REMOVIDO: a lógica de _pendingTexts e a chamada _addMessage otimista.
     try {
       await PassengerChatManager.sendMessage(_travelId!, msg);
       debugPrint("[PassengerChatProvider] Mensagem enviada para #$_travelId");
     } catch (e) {
       debugPrint("[PassengerChatProvider] Erro ao enviar mensagem: $e");
-      _pendingTexts.remove(msg);  // Remove it in case of failure.
-      notifyListeners();
+      // Opcional: Notificar a UI que o envio falhou.
     }
   }
-}
 
-
+  // MÉTODO _onMessage() SIMPLIFICADO
   void _onMessage(ChatMessagePayload payload) {
-    final incomingText = payload.text.trim();
+    // REMOVIDA: A verificação de _pendingTexts.
     final senderId = payload.senderId?.toLowerCase();
 
-    if (_pendingTexts.remove(incomingText)) {
-      debugPrint("[PassengerChatProvider] Eco recebido: $incomingText removido do pending.");
-      return;
-    }
+    // Determina se a mensagem foi enviada pelo próprio usuário
+    final bool fromSelf = (_loggedInUserEmail != null && senderId == _loggedInUserEmail?.toLowerCase());
 
-    bool fromSelf = (_loggedInUserEmail != null && senderId == _loggedInUserEmail?.toLowerCase());
-
+    // Adiciona a mensagem recebida (seja um eco ou do outro usuário)
     _addMessage(ChatMessage(
-      text: incomingText,
-      isDriver: fromSelf,
+      text: payload.text.trim(),
+      isDriver: fromSelf, // O ideal seria renomear 'isDriver' para 'isSentByMe'
       timestamp: payload.timestamp ?? DateTime.now(),
       senderId: senderId,
     ));
   }
 
   void _addMessage(ChatMessage msg) {
+    // Segurança extra: Evita adicionar mensagens duplicadas exatas que chegam muito rápido
+    if (_messages.any((m) => m.text == msg.text && m.timestamp == msg.timestamp && m.senderId == msg.senderId)) {
+        return;
+    }
+    
     _messages.add(msg);
     _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
     notifyListeners();
   }
 
+  // MÉTODO dispose() ATUALIZADO
   @override
   Future<void> dispose() async {
-    await _sub?.cancel();
+    debugPrint('[PassengerChatProvider] dispose() chamado para #$_travelId');
+    await _messageSubscription?.cancel(); // Cancela listener de mensagens
+    await _reconnectSubscription?.cancel(); // NOVO: Cancela listener de reconexão
     _travelId = null;
-    _loggedInUserEmail = null;
     super.dispose();
   }
 }

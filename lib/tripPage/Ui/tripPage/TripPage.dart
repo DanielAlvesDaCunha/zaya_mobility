@@ -395,143 +395,127 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   
   LatLng? _lastRouteOrigin;
 
-  void _startDriverPolling() {
+ void _startDriverPolling() {
   _locationTimer?.cancel();
 
-  // Verifica se o passageiro está em uma viagem ativa antes de continuar
-  PassengerService.checkIfPassengerIsOnTravel().then((status) {
-    if (status.containsKey('error') || status['in_trip'] == false) {
-      // Se não estiver em viagem, cancela o polling e redireciona
+  // O timer agora começa imediatamente. A lógica de verificação
+  // foi movida para dentro do loop, como solicitado.
+  _locationTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+    // Garante que o widget ainda está na tela antes de continuar.
+    if (!mounted) {
       _locationTimer?.cancel();
-      _rideStatusTimer?.cancel();
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
-          (route) => false,
-        );
-      }
-      return; // Interrompe o fluxo do polling
-    } else {
-      // Caso esteja em viagem, inicia o polling
-      _locationTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
-        try {
-          final response = await PassengerService.requestTravel(
-            initialLatitude: widget.passengerLocation.latitude,
-            initialLongitude: widget.passengerLocation.longitude,
-            finalLatitude: widget.passengerDestination.latitude,
-            finalLongitude: widget.passengerDestination.longitude,
-            maxDistance: 10000,
-            vehicleCategory: widget.vehicleCategory,
-          );
-
-          // 1) cancelamento via status 404 ou mensagem específica
-          if (response['status'] == 404 ||
-              (response['message']?.toString() ?? '')
-                  .contains('Nenhum motorista dispon')) {
-            _locationTimer?.cancel();
-            _rideStatusTimer?.cancel();
-            if (mounted) {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
-                (route) => false,
-              );
-            }
-            return;
-          }
-
-          final passenger = response['passenger'];
-          if (passenger == null) return;
-
-          // Flags vindos do backend
-          final bool travelFinished = passenger['travel_is_finished'] == true;
-          final bool travelCancelled = passenger['travel_is_cancelled'] == true;
-
-          // Atualiza travelId
-          if (_travelId == null) {
-            final idFromPassenger = passenger['travel_id'] ?? response['travel_id'];
-            if (idFromPassenger != null) {
-              setState(() {
-                _travelId = idFromPassenger as int;
-                TripChatManager.travelId = _travelId!;
-              });
-              // Inicia o chat
-              Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
-            }
-          }
-
-          // Verifica se a viagem foi finalizada ou cancelada
-          if (!(passenger['in_trip'] as bool)) {
-            _locationTimer?.cancel();
-            _rideStatusTimer?.cancel();
-            if (mounted) {
-              if (travelFinished && _travelId != null) {
-                // Finalizada normalmente → tela de avaliação
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ReviewPage(travelId: _travelId!),
-                  ),
-                  (route) => false,
-                );
-              } else if (travelCancelled) {
-                // Cancelada → volta para a Home
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
-                  (route) => false,
-                );
-              } else {
-                // Fallback de segurança
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
-                  (route) => false,
-                );
-              }
-            }
-            return;
-          }
-
-          // Atualiza o código da viagem
-          if (passenger['code'] != null) {
-            setState(() => _passengerCode = passenger['code'].toString());
-          }
-
-          // Atualiza o status da corrida
-          if (passenger['passenger_was_picked_up'] == true && currentStep < 5) {
-            setState(() => currentStep = 5);
-          }
-
-          // Atualiza as coordenadas do motorista
-          final driver = passenger['driver'];
-          if (driver != null) {
-            final newLoc = LatLng(driver['latitude'], driver['longitude']);
-            if (_driverLocation == null ||
-                _hasDriverMovedByDistance(_driverLocation!, newLoc)) {
-              setState(() => _driverLocation = newLoc);
-              _updateDriverMarker();
-              await _updateEstimatedArrivalTime();
-              if (_lastRouteOrigin == null ||
-                  calculateDistance(_lastRouteOrigin!, newLoc) >= 20) {
-                _lastRouteOrigin = newLoc;
-                await _drawFullRoute();
-              }
-            }
-            _checkDriverDistance(newLoc, widget.passengerLocation);
-          }
-        } catch (e) {
-          debugPrint('[TripPage] Erro ao buscar localização do motorista: $e');
-        }
-      });
+      return;
     }
-  }).catchError((e) {
-    debugPrint("[TripPage] Erro ao verificar status da viagem: $e");
-    // Handle any other errors
+
+    try {
+      // ANOTAÇÃO: PASSO 1 - VERIFICAÇÃO DE STATUS DA VIAGEM
+      // Como solicitado, a função `checkIfPassengerIsOnTravel` agora roda a cada 5 segundos.
+      final statusResponse = await PassengerService.checkIfPassengerIsOnTravel();
+
+      // Se o widget foi desmontado durante a chamada, cancela o timer.
+      if (!mounted) {
+        _locationTimer?.cancel();
+        return;
+      }
+
+      // Se a verificação de status retornar um erro ou que a corrida não está ativa,
+      // o processo é interrompido e o usuário é redirecionado.
+      if (statusResponse.containsKey('error') || statusResponse['in_trip'] == false) {
+        _locationTimer?.cancel();
+
+        // A flag 'travel_is_finished' precisa vir de algum lugar.
+        // Se `statusResponse` a contiver, podemos usá-la. Caso contrário,
+        // o comportamento padrão será ir para a Home.
+        final bool travelFinished = statusResponse['travel_is_finished'] == true;
+
+        if (travelFinished && _travelId != null) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => ReviewPage(travelId: _travelId!)),
+            (route) => false,
+          );
+        } else {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
+            (route) => false,
+          );
+        }
+        return; // Interrompe o fluxo aqui.
+      }
+
+
+      // ANOTAÇÃO: PASSO 2 - BUSCAR DADOS DA VIAGEM (LOCALIZAÇÃO, ETC.)
+      // Somente se a corrida estiver confirmada como ATIVA,
+      // o código continua para buscar os detalhes da localização.
+      final response = await PassengerService.requestTravel(
+        initialLatitude: widget.passengerLocation.latitude,
+        initialLongitude: widget.passengerLocation.longitude,
+        finalLatitude: widget.passengerDestination.latitude,
+        finalLongitude: widget.passengerDestination.longitude,
+        maxDistance: 10000,
+        vehicleCategory: widget.vehicleCategory,
+      );
+      
+      if (!mounted) {
+          _locationTimer?.cancel();
+          return;
+      }
+
+      final passenger = response['passenger'];
+      if (passenger == null) return;
+      
+
+      // ATUALIZAÇÃO DO ESTADO COM OS DADOS DA VIAGEM
+      // O resto da lógica permanece, atualizando a UI com os dados recebidos.
+
+      // Atualiza travelId (apenas uma vez)
+      if (_travelId == null) {
+        final idFromPassenger = passenger['travel_id'] ?? response['travel_id'];
+        if (idFromPassenger != null) {
+          setState(() {
+            _travelId = idFromPassenger as int;
+            TripChatManager.travelId = _travelId!;
+          });
+          Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
+        }
+      }
+
+      // Atualiza o código da viagem
+      if (passenger['code'] != null) {
+        setState(() => _passengerCode = passenger['code'].toString());
+      }
+
+      // Atualiza o passo da corrida
+      if (passenger['passenger_was_picked_up'] == true && currentStep < 5) {
+        setState(() => currentStep = 5);
+      }
+
+      // Atualiza as coordenadas do motorista
+      final driver = passenger['driver'];
+      if (driver != null) {
+        final newLoc = LatLng(driver['latitude'], driver['longitude']);
+        if (_driverLocation == null ||
+            _hasDriverMovedByDistance(_driverLocation!, newLoc)) {
+          setState(() => _driverLocation = newLoc);
+          _updateDriverMarker();
+          await _updateEstimatedArrivalTime();
+          if (_lastRouteOrigin == null ||
+              calculateDistance(_lastRouteOrigin!, newLoc) >= 20) {
+            _lastRouteOrigin = newLoc;
+            await _drawFullRoute();
+          }
+        }
+        _checkDriverDistance(newLoc, widget.passengerLocation);
+      }
+    } catch (e) {
+      debugPrint('[TripPage] Erro durante o polling: $e');
+      // Opcional: Adicionar uma lógica para tentar novamente ou notificar o usuário.
+    }
   });
 }
-
+  
+  
   void _checkDriverDistance(LatLng driverLoc, LatLng passengerLoc) {
     // Define o limite como 50 metros (ou outro valor que você precise)
     const double proximityThreshold = 100.0;
