@@ -176,7 +176,7 @@ class PassengerService {
 
       debugPrint('acceptTrip - Status Code: ${response.statusCode}');
       debugPrint('acceptTrip - Body: ${response.body}');
-
+      debugPrint('acceptTrip - Payload: ${jsonEncode(payload)}');
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
       } else {

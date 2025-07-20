@@ -11,12 +11,14 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:syt/feature/chat/data/provider/chat_manager.dart';
 import 'package:syt/feature/chat/data/provider/chat_orchestrator.dart';
+import 'package:syt/logout/Ui/LogoutConfig.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/Ui/widgets/DrawerBadget.dart';
 import 'package:syt/passengerHomeScreen/data/provider/AnimateCamera.dart';
 import 'package:syt/passengerHomeScreen/data/service/PassengerService.dart';
 import 'package:syt/passengerHomeScreen/data/service/PermissionContacts.dart';
+import 'package:syt/popUp/notDriver/not_passenger_pop_up.dart';
 import 'package:syt/requestRidePage/data/provider/determineposition/LogicRide.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
 import 'package:syt/passengerHomeScreen/Ui/widgets/AdressInput.dart';
@@ -102,6 +104,24 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
     _initPendingReviewCheck();
   }
 
+  bool _isShowingNotPassengerDialog = false;
+
+  // ▼▼▼ ADICIONE ESTA NOVA FUNÇÃO ▼▼▼
+  void _onNotAPassengerError() {
+    if (_isShowingNotPassengerDialog) return;
+
+    setState(() {
+      _isShowingNotPassengerDialog = true;
+    });
+
+    // Pare processos específicos da tela, se houver
+    _positionStreamSubscription?.cancel();
+
+    // Chame o pop-up externo, passando a lógica de logout
+    showNotAPassengerPopup(context, () {
+      LogoutConfig.performLogout();
+    });
+  }
   final List<StreamSubscription> _chatSubscriptions = [];
 
   void _initPendingReviewCheck() {
@@ -280,6 +300,8 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
       }
     } catch (e) {
       debugPrint("[PassengerHomeScreen] Erro na solicitação: $e");
+    _onNotAPassengerError();
+
     }
   }
 

@@ -240,21 +240,22 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
         }
       },
       onError: (error) async {
-        if (!mounted) return;
-        _refusalDisplayTimer?.cancel();
-        print(
-            "Erro ao confirmar motorista (ID: $_currentlySelectedDriverId): $error");
-        setState(() {
-          _isChoosing = false;
-          _currentlySelectedDriverId = null;
-          _driverDisplayingRefusalStateId = null;
-        });
-        await widget.onDisconnectRide();
-        widget.prm.dispose();
-        if (mounted) {
-          await _showSaldoPopup(context);
-        }
-      },
+  if (!mounted) return;
+  _refusalDisplayTimer?.cancel();
+  print(
+      "Erro ao confirmar motorista (ID: $_currentlySelectedDriverId): $error");
+  setState(() {
+    _isChoosing = false;
+    _currentlySelectedDriverId = null;
+    _driverDisplayingRefusalStateId = null;
+  });
+  await widget.onDisconnectRide();
+  widget.prm.dispose();
+  if (mounted) {
+    // THIS IS WHERE THE POPUP SHOULD BE TRIGGERED
+    await _showSaldoPopup(context);
+  }
+},
     );
   }
 

@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syt/feature/chat/data/provider/chat_orchestrator.dart';
 import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart';
-import 'package:syt/enterScreen/Ui/EnterScreen.dart';
+import 'package:syt/enterScreen/Ui/enter_screen.dart';
 import 'package:syt/feature/pay_for_travel/provider/pay_for_travel_provider.dart';
 import 'package:syt/feature/paymentStripe/payment/provider/payment_provider.dart';
 import 'package:syt/login/Ui/LoginPassenger.dart';

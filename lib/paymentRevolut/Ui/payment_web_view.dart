@@ -36,18 +36,12 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
             debugPrint('WebView: Página carregada: $url');
           },
           onNavigationRequest: (NavigationRequest request) {
-            // ⭐ IMPORTANTE: Substitua pelas suas URLs de redirecionamento reais.
-            if (request.url.contains('payment-success')) { // Exemplo
-              debugPrint('Pagamento concluído com sucesso, fechando WebView.');
-              Navigator.pop(context, true); // Retorna 'true' para sucesso
+            // Isso NÃO depende de um endpoint de backend.
+            // Depende apenas da configuração da URL de redirecionamento no gateway.
+            if (request.url.startsWith('https://seusite.com/sucesso')) {
+              Navigator.pop(context, true); // Fecha a tela. Ação de UI.
               return NavigationDecision.prevent;
             }
-            if (request.url.contains('payment-cancelled')) { // Exemplo
-              debugPrint('Pagamento cancelado, fechando WebView.');
-              Navigator.pop(context, false); // Retorna 'false' para falha/cancelamento
-              return NavigationDecision.prevent;
-            }
-
             return NavigationDecision.navigate;
           },
           onWebResourceError: (WebResourceError error) {
@@ -69,7 +63,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
         return AlertDialog(
           title: const Text('Sair do Pagamento?'),
           content: const Text(
-              'Se você já efetuou o pagamento, por favor, aguarde alguns segundos pela confirmação automática.'),
+              'Se você já efetuou o pagamento, pode sair sem problemas.'),
           actions: [
             TextButton(
               onPressed: () {
@@ -80,9 +74,10 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
             TextButton(
               onPressed: () {
                 Navigator.of(ctx).pop(); // Fecha o diálogo
-                Navigator.of(context).pop(false); // Fecha a WebView (sinaliza cancelamento)
+                Navigator.of(context)
+                    .pop(false); // Fecha a WebView (sinaliza cancelamento)
               },
-              child: const Text('Sair Mesmo Assim', style: TextStyle(color: Colors.red)),
+              child: const Text('Sair', style: TextStyle(color: Colors.red)),
             ),
           ],
         );
@@ -102,7 +97,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
         ),
         // ⭐ ADICIONADO: Um botão "Voltar" explícito que também chama o diálogo
         actions: [
-           TextButton.icon(
+          TextButton.icon(
             style: TextButton.styleFrom(
               foregroundColor: Colors.white, // Cor do texto e ícone
             ),

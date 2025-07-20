@@ -30,7 +30,7 @@ class LogoutConfig {
           TextButton(
             onPressed: () async {
               Navigator.of(ctx).pop();
-              await _performLogout();
+              await performLogout();
             },
             child: const Text('Sim'),
           ),
@@ -40,7 +40,7 @@ class LogoutConfig {
   }
 
   /// faz o logout completo e limpa tudo
-static Future<void> _performLogout() async {
+static Future<void> performLogout() async {
   final ctx = navigatorKey.currentContext;
 
   //---------------------------------------------------------------

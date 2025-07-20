@@ -29,7 +29,7 @@ class TokenService {
     String? accessToken = await _secureStorage.read(key: 'access_token');
     debugPrint('[TokenService] getToken: access armazenado => \$accessToken');
 
-    if (accessToken == null || await isTokenNearExpiry(accessToken)) {
+    if (accessToken == null || await _isTokenNearExpiry(accessToken)) {
       debugPrint(
           '[TokenService] getToken: token nulo ou perto de expirar. Iniciando refresh...');
       _refreshFuture = (() async {
@@ -52,19 +52,13 @@ class TokenService {
   }
 
   /// Verifica se o token está perto de expirar (menos de 2 minutos).
-  static Future<bool> isTokenNearExpiry(String token) async {
+   static bool _isTokenNearExpiry(String token) {
     final payload = _decodePayload(token);
     if (payload == null || payload['exp'] == null) return true;
     final expiry =
         DateTime.fromMillisecondsSinceEpoch((payload['exp'] as int) * 1000);
-    final isNear =
-        DateTime.now().isAfter(expiry.subtract(Duration(minutes: 2)));
-    if (isNear)
-      debugPrint(
-          '[TokenService] isTokenNearExpiry: token perto de expirar em \$expiry');
-    return isNear;
+    return DateTime.now().isAfter(expiry.subtract(const Duration(minutes: 2)));
   }
-
   static Map<String, dynamic>? _decodePayload(String token) {
     try {
       final parts = token.split('.');
@@ -134,5 +128,15 @@ class TokenService {
       navigatorKey.currentState
           ?.pushNamedAndRemoveUntil('/login', (r) => false);
     });
+  }
+  
+  static Future<String?> getStoredTokenWithoutRefresh() async {
+    final accessToken = await _secureStorage.read(key: 'access_token');
+    if (accessToken == null || _isTokenNearExpiry(accessToken)) {
+      debugPrint('[TokenService] Token ausente ou perto de expirar');
+      return null;
+    }
+    debugPrint('[TokenService] Token válido encontrado');
+    return accessToken;
   }
 }
