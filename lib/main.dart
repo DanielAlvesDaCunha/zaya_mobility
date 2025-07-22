@@ -37,15 +37,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NotificationService.initialize();
 
-  await Hive.initFlutter(); 
+  await Hive.initFlutter();
 
   Hive.registerAdapter(AppNotificationAdapter());
 
   await Hive.openBox<AppNotification>('notifications');
   await Hive.openBox<String>('lastProcessedMessageTimestamps');
 
-  await dotenv.load(
-      fileName: "assets/.env"); 
+  await dotenv.load(fileName: "assets/.env");
   Stripe.publishableKey = dotenv.env['STRIPE_PUBLISHABLE_KEY']!;
 
   SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -69,7 +68,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => TripCodeProvider()),
         ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
         ChangeNotifierProvider(create: (_) => AnimateCamera()),
-        
+
         // ⭐ PROVIDERS ADICIONADOS AQUI PARA CORRIGIR O ERRO ⭐
         ChangeNotifierProvider<PassengerUnreadMessagesProvider>(
           create: (_) {
@@ -95,9 +94,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => PaymentProviderRevolut()),
 
         ChangeNotifierProvider(create: (_) => PayForTravelProvider()),
-
       ],
-  
       child: MyApp(lastScreen: lastScreen),
     ),
   );
@@ -134,7 +131,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       debugPrint("🟢 Aplicativo reaberto.");
       prefs.setBool('isAppInBackground', false);
-      await TokenService.getToken();
+      // A linha abaixo foi removida.
+      // await TokenService.getToken(); // ❌ REMOVA ESTA LINHA
     }
   }
 

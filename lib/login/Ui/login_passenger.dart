@@ -23,81 +23,65 @@ class _LoginPassengerState extends State<LoginPassenger> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkLoginStatus());
   }
 
-  // Função de login
-  Future<void> _checkLoginStatus() async {
-    final token = await TokenService.getToken();
-    if (token != null && token.isNotEmpty) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
-      );
-    }
-  }
+  
 
   // Função de login
   void _login() async {
-    final email = emailController.text.trim();
-    final password = passwordController.text.trim();
+  final email = emailController.text.trim();
+  final password = passwordController.text.trim();
 
-    if (email.isEmpty || password.isEmpty) {
-      _showDialog("Erro", "Por favor, preencha todos os campos.");
-      return;
-    }
+  if (email.isEmpty || password.isEmpty) {
+    _showDialog("Erro", "Por favor, preencha todos os campos.");
+    return;
+  }
 
-    if (!_isValidEmail(email)) {
-      _showDialog("Erro", "Por favor, insira um e‑mail válido.");
-      return;
-    }
+  if (!_isValidEmail(email)) {
+    _showDialog("Erro", "Por favor, insira um e‑mail válido.");
+    return;
+  }
 
-    setState(() => isLoading = true);
+  setState(() => isLoading = true);
 
-    try {
-      // Verifica se já há um token ativo antes de tentar o login
-      final token = await TokenService.getToken();
-      if (token != null && token.isNotEmpty) {
-        _showDialog("Aviso", "Você já está logado.");
-        return; // Retorna caso o usuário já tenha um token válido
-      }
+  try {
+    // ✅ CORRETO: Chama diretamente o serviço de login com as credenciais.
+    final result = await LoginService.loginUser(
+      email: email,
+      password: password,
+    );
 
-      // Usando o LoginService para login
-      final result = await LoginService.loginUser(
-        email: email,
-        password: password,
+    if (result['success'] == true) {
+      // Redireciona para a tela principal se login for bem-sucedido
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const PassengerHomeScreen()),
       );
-
-      if (result['success'] == true) {
-        // Redireciona para a tela principal se login for bem-sucedido
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const PassengerHomeScreen()),
-        );
+    } else {
+      // ... (resto do tratamento de erro)
+      final message = result['message'] ?? "Erro ao fazer login.";
+      if (message == "User already has an active session with a valid token.") {
+        _showDialog("Aviso", message);
       } else {
-        // Tratamento específico para sessão ativa
-        final message = result['message'] ?? "Erro ao fazer login.";
-        if (message ==
-            "User already has an active session with a valid token.") {
-          _showDialog("Aviso", message);
-        } else {
-          _showDialog("Erro", message);
-        }
+        _showDialog("Erro", message);
       }
-    } catch (e) {
-      final msg = e.toString();
-      if (msg.contains("401")) {
-        _showDialog("Erro",
-            "Credenciais inválidas. Verifique seus dados e tente novamente.");
-      } else if (msg.contains("Timeout")) {
-        _showDialog(
-            "Erro", "O servidor não respondeu. Tente novamente mais tarde.");
-      } else {
-        _showDialog("Erro", "Ocorreu um erro ao tentar fazer login.");
-      }
-    } finally {
-      setState(() => isLoading = false);
     }
+  } catch (e) {
+    // ... (resto do tratamento de exceção)
+    final msg = e.toString();
+    if (msg.contains("401")) {
+      _showDialog("Erro", "Credenciais inválidas. Verifique seus dados e tente novamente.");
+    } else if (msg.contains("Timeout")) {
+      _showDialog("Erro", "O servidor não respondeu. Tente novamente mais tarde.");
+    } else {
+      _showDialog("Erro", "Ocorreu um erro ao tentar fazer login.");
+    }
+  } finally {
+  // ✅ CORRETO: Só atualiza o estado se o widget ainda estiver "montado" na tela.
+  if (mounted) {
+    setState(() => isLoading = false);
+  }
+}
   }
 
   bool _isValidEmail(String email) {

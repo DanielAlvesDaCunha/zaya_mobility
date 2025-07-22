@@ -97,20 +97,23 @@ class _RideRequestPageState extends State<RideRequestPage>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        // ✅ CORREÇÃO: Movemos o resetState para aqui para evitar o erro "setState during build".
+        Provider.of<PayForTravelProvider>(context, listen: false).resetState();
         _initializeRideDataAndMap();
       }
     });
-    Provider.of<PayForTravelProvider>(context, listen: false).resetState();
   }
 
   @override
   void dispose() {
+    _prm.dispose(); // Essencial para cancelar os timers do manager.
     _blinkController.dispose();
+    _originController.dispose();
+    _destinationController.dispose();
     Provider.of<PayForTravelProvider>(context, listen: false).resetState();
     _driverTrackingTimer?.cancel();
     _locationUpdateTimer?.cancel();
     waitingTimer?.cancel();
-    _blinkController.dispose();
     super.dispose();
   }
 

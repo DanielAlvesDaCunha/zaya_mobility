@@ -405,10 +405,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       }
 
       try {
-        // ✅ CORREÇÃO APLICADA AQUI
-        // Envolvemos a lógica de polling num bloco try-catch para lidar com
-        // a falha de autenticação de forma segura.
-
         final statusResponse = await PassengerService.checkIfPassengerIsOnTravel();
 
         if (!mounted) {
@@ -416,7 +412,11 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           return;
         }
 
-        if (statusResponse == null || statusResponse['in_trip'] == false) {
+        // ✅ CORREÇÃO APLICADA AQUI
+        // Esta nova condição é mais robusta. Ela considera que a corrida terminou
+        // se a resposta for nula, se a chave 'in_trip' for diferente de 'true',
+        // ou se a resposta contiver um erro.
+        if (statusResponse == null || statusResponse['in_trip'] != true) {
           _locationTimer?.cancel();
           if (mounted) {
             final bool travelFinished = statusResponse?['travel_is_finished'] == true;
@@ -427,6 +427,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 (route) => false,
               );
             } else {
+              // Se a corrida foi cancelada ou simplesmente não está mais ativa, volta para a HomeScreen.
               Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
@@ -437,6 +438,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           return;
         }
 
+        // Se a corrida ainda está ativa, continua a buscar os detalhes.
         final response = await PassengerService.requestTravel(
           initialLatitude: widget.passengerLocation.latitude,
           initialLongitude: widget.passengerLocation.longitude,
@@ -487,8 +489,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           });
         }
       } catch (e) {
-        // Se o erro for de token, o TokenService já deslogou o utilizador.
-        // A única coisa que precisamos de fazer é parar o timer para evitar mais erros.
         if (e.toString().contains('Token JWT não encontrado')) {
           debugPrint("[TripPage] Fomos deslogados. A parar o polling.");
           _locationTimer?.cancel();
