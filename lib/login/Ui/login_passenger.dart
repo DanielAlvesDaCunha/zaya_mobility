@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:syt/core/webview/webview.dart';
 import 'package:syt/forgetPassword/Ui/forget_password.dart';
 import 'package:syt/login/data/service/login_service.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
@@ -242,29 +243,27 @@ class _LoginPassengerState extends State<LoginPassenger> {
               ],
             ),
             TextButton(
-                  onPressed: () async {
-                    final uri =
-                        Uri.parse('https://empresas.syt.pt/accounts/unlock/'); 
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(
-                        uri,
-                        mode: LaunchMode
-                            .externalApplication, // abre no navegador externo
-                      );
-                    } else {
-                      // opcional: mostre um alerta de erro
-                      errorDialog(context, 'Erro ao abrir o link');
-                    }
-                  },
-                  child: const Text(
-                    'Clique aqui para desbloquear sua conta',
-                    style: TextStyle(
-                      color: Color(0xFF0052D4),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+              onPressed: () {
+                // Navega para a WebView em vez de abrir navegador externo
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const WebViewScreen(
+                      title: 'Desbloquear Conta',
+                      url: 'https://empresas.syt.pt/accounts/unlock/',
                     ),
                   ),
+                );
+              },
+              child: const Text(
+                'Clique aqui para desbloquear sua conta',
+                style: TextStyle(
+                  color: Color(0xFF0052D4),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
                 ),
+              ),
+            ),
           ],
         ),
       ),

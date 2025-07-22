@@ -86,10 +86,10 @@ class EstimatedArrivalProvider extends ChangeNotifier {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final secs = data['routes']?[0]?['summary']?['travelTimeInSeconds'] as int?;
-        _estimatedTime = secs != null ? _formatSeconds(secs) : "Duração indisponível";
+        _estimatedTime = secs != null ? _formatSeconds(secs) : "Calculando duração…";
         debugPrint("[PROVIDER-DEBUG] 6. Sucesso! Tempo estimado: $_estimatedTime");
       } else {
-        _estimatedTime = "Indisponível";
+        _estimatedTime = "Calculando…";
         debugPrint("[PROVIDER-DEBUG] 6. Erro HTTP! Status: ${response.statusCode}, Corpo: ${response.body}");
       }
     } catch (e) {

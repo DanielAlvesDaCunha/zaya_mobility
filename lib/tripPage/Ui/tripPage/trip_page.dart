@@ -1034,11 +1034,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             label: 'Chat',
             onTap: () {
               if (_travelId == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Chat indisponível — aguardando Travel ID'),
-                  ),
-                );
+                
                 return;
               }
               debugPrint("==========================================");

@@ -32,24 +32,27 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
   ];
 
   @override
-  void initState() {
-    super.initState();
-    // Após build, inicializa o provider (conexão WS + histórico)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = Provider.of<ChatProvider>(context, listen: false);
-      provider.init(widget.travelId);
-      provider.addListener(_onMessagesUpdated);
-    });
-  }
+void initState() {
+  super.initState();
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (!mounted) return;
+    final provider = Provider.of<ChatProvider>(context, listen: false);
+    
+    // A função _onMessagesUpdated agora só cuida de novas mensagens
+    provider.addListener(_scrollToBottom); 
+
+    await provider.init(widget.travelId);
+
+    if (mounted) {
+      _jumpToBottom(); // Usa a rolagem instantânea aqui
+    }
+  });
+}
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
-  }
-
-  void _onMessagesUpdated() {
-    _scrollToBottom();
   }
 
   Future<void> _sendText(String text) async {
@@ -62,17 +65,29 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
     setState(() => _sending = false);
   }
 
-  void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.scrollController.hasClients) {
-        widget.scrollController.animateTo(
-          widget.scrollController.position.maxScrollExtent + 60,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
+  void _jumpToBottom() {
+  // O addPostFrameCallback garante que o ListView já foi renderizado
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (widget.scrollController.hasClients) {
+      widget.scrollController.jumpTo(
+        widget.scrollController.position.maxScrollExtent,
+      );
+    }
+  });
+}
+
+// 2. Mantenha a função de SCROLL para novas mensagens (com animação)
+void _scrollToBottom() {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (widget.scrollController.hasClients) {
+      widget.scrollController.animateTo(
+        widget.scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  });
+}
 
   @override
   Widget build(BuildContext context) {

@@ -8,7 +8,7 @@ import 'package:syt/utils/base_url.dart'; // Verifique se este import está corr
 class TokenService {
   static final Dio _dio = Dio();
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
-  
+
   // "Lock" para evitar múltiplas renovações de token ao mesmo tempo.
   static Future<String?>? _refreshFuture;
 
@@ -23,23 +23,25 @@ class TokenService {
     String? accessToken = await _secureStorage.read(key: 'access_token');
 
     if (accessToken == null || _isTokenNearExpiry(accessToken)) {
-      debugPrint('[TokenService] Token nulo ou perto de expirar. Iniciando renovação...');
-      
+      debugPrint(
+          '[TokenService] Token nulo ou perto de expirar. Iniciando renovação...');
+
       _refreshFuture = refreshAccessToken();
-      
+
       _refreshFuture!.whenComplete(() {
         _refreshFuture = null;
       });
 
       return _refreshFuture;
     }
-    
+
     debugPrint('[TokenService] Token do storage ainda é válido.');
     return accessToken;
   }
-  
+
   /// Salva os tokens no armazenamento seguro.
-  static Future<void> saveTokens(String accessToken, String refreshToken) async {
+  static Future<void> saveTokens(
+      String accessToken, String refreshToken) async {
     await _secureStorage.write(key: 'access_token', value: accessToken);
     await _secureStorage.write(key: 'refresh_token', value: refreshToken);
     debugPrint('[TokenService] Tokens salvos com sucesso.');
@@ -52,12 +54,13 @@ class TokenService {
     await _secureStorage.delete(key: 'user_email');
     debugPrint('[TokenService] Todos os tokens foram limpos.');
   }
-  
+
   /// Renova o access token usando o refresh token.
   static Future<String?> refreshAccessToken() async {
     final refreshToken = await _secureStorage.read(key: 'refresh_token');
     if (refreshToken == null) {
-      debugPrint('[TokenService] FALHA: Refresh token não encontrado. Redirecionando para login.');
+      debugPrint(
+          '[TokenService] FALHA: Refresh token não encontrado. Redirecionando para login.');
       await clearTokens();
       redirectToLogin();
       return null;
@@ -73,17 +76,30 @@ class TokenService {
       if (response.statusCode == 200) {
         final data = response.data;
         final newAccessToken = data['access'] as String;
-        
-        // ✅ CORREÇÃO CRUCIAL: Pega o NOVO refresh token da resposta da API.
-        final newRefreshToken = data['refresh'] as String? ?? refreshToken;
-        
+
+        // ✅ LÓGICA CORRETA E SEGURA APLICADA
+        final newRefreshToken = data['refresh'] as String?;
+
+        // Se o servidor não retornou um novo refresh token, isso é uma falha crítica.
+        // O token antigo agora está na blacklist. A ação mais segura é deslogar.
+        if (newRefreshToken == null) {
+          debugPrint(
+              '[TokenService] FALHA CRÍTICA: A renovação foi bem-sucedida, mas nenhum novo refresh token foi fornecido. O token antigo agora está na blacklist. Deslogando por segurança.');
+          await clearTokens();
+          redirectToLogin();
+          return null; // Interrompe o fluxo
+        }
+
+        // Somente se recebermos um novo refresh token, salvamos ambos.
         await saveTokens(newAccessToken, newRefreshToken);
-        debugPrint('[TokenService] Token renovado com sucesso.');
+        debugPrint(
+            '[TokenService] Token renovado com sucesso, incluindo um novo refresh token.');
         return newAccessToken;
       }
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
-        debugPrint('[TokenService] FALHA: Refresh token inválido (401). Provavelmente blacklisted. Deslogando.');
+        debugPrint(
+            '[TokenService] FALHA: Refresh token inválido (401). Provavelmente blacklisted. Deslogando.');
         await clearTokens();
         redirectToLogin();
       } else {
@@ -92,16 +108,17 @@ class TokenService {
     } catch (e) {
       debugPrint('[TokenService] ERRO inesperado ao renovar: $e');
     }
-    
+
     return null;
   }
-  
+
   /// Decodifica o payload do token JWT.
   static Map<String, dynamic>? _decodePayload(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
-      final payload = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+      final payload =
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
       return jsonDecode(payload);
     } catch (e) {
       return null;
@@ -112,7 +129,8 @@ class TokenService {
   static bool _isTokenNearExpiry(String token) {
     final payload = _decodePayload(token);
     if (payload == null || payload['exp'] == null) return true;
-    final expiry = DateTime.fromMillisecondsSinceEpoch((payload['exp'] as int) * 1000);
+    final expiry =
+        DateTime.fromMillisecondsSinceEpoch((payload['exp'] as int) * 1000);
     return DateTime.now().isAfter(expiry.subtract(const Duration(minutes: 2)));
   }
 
@@ -120,7 +138,8 @@ class TokenService {
   static void redirectToLogin() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       debugPrint('[TokenService] Redirecionando para a tela de login...');
-      navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
+      navigatorKey.currentState
+          ?.pushNamedAndRemoveUntil('/login', (route) => false);
     });
   }
 
