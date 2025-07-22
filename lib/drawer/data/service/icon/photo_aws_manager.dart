@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
-import 'package:syt/drawer/data/service/AccountService.dart';
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/drawer/data/service/account_service.dart';
+import 'package:syt/universalServices/token_service.dart';
 import 'package:syt/utils/base_url.dart';
 
 /// Serviço centralizado para obter o avatar do usuário,

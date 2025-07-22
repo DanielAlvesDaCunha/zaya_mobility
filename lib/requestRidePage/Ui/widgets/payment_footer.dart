@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:syt/feature/pay_for_travel/provider/pay_for_travel_provider.dart';
-import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/RoutesTripPage.dart';
+import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/routes_trip_page.dart';
 import 'package:syt/universalWidgets/GradientButton.dart';
 
 class PaymentActionFooter extends StatelessWidget {

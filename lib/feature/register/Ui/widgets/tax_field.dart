@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:syt/feature/register/Ui/widgets/CustomTextField.dart';
+import 'package:syt/feature/register/Ui/widgets/custom_text_field.dart';
 
 /// Campo personalizado que exibe CPF ou NIF de acordo com a label fornecida
 class TaxField extends StatelessWidget {

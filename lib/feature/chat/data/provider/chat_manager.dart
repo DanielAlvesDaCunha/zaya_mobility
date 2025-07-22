@@ -5,14 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // Usando Flutter Secure Storage
 import 'package:syt/feature/chat/data/service/history_chat_service.dart';
-import 'package:syt/historyTrips/data/service/HistoryService.dart';
+import 'package:syt/historyTrips/data/service/history_service.dart';
 import 'package:syt/notifications/Ui/notifications.dart';
 import 'package:syt/notifications/data/models/message_payload.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/universalServices/token_service.dart';
 
 class PassengerChatManager {
   static final StreamController<int> _onReconnectedController =

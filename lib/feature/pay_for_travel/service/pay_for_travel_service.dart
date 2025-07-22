@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/universalServices/token_service.dart';
 import 'package:syt/utils/base_url.dart';
 
 /// Classe de resultado para padronizar as respostas do serviço.

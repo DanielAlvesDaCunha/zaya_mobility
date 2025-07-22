@@ -15,22 +15,21 @@ import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart'
 import 'package:syt/enterScreen/Ui/enter_screen.dart';
 import 'package:syt/feature/pay_for_travel/provider/pay_for_travel_provider.dart';
 import 'package:syt/feature/paymentStripe/payment/provider/payment_provider.dart';
-import 'package:syt/login/Ui/LoginPassenger.dart';
+import 'package:syt/login/Ui/login_passenger.dart';
 import 'package:syt/notifications/Ui/notifications.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/data/provider/AnimateCamera.dart';
 import 'package:syt/paymentRevolut/Ui/payment_revolut.dart';
 import 'package:syt/paymentRevolut/data/provider/payment_provider_revolut.dart';
-import 'package:syt/requestRidePage/data/provider/funcs/RideProvider.dart';
-import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/RoutesTripPage.dart';
-import 'package:syt/tripPage/data/provider/CodeTrip.dart';
-import 'package:syt/tripPage/data/provider/Notifications.dart';
-import 'package:syt/tripPage/data/provider/EstimativeArrival.dart';
-import 'package:syt/enterScreen/data/service/LocationProvider.dart';
-import 'package:syt/requestRidePage/Ui/RideRequestPage.dart';
-import 'package:syt/uappInitliaze/AppInitialize.dart';
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/requestRidePage/data/provider/funcs/ride_provider.dart';
+import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/routes_trip_page.dart';
+import 'package:syt/tripPage/data/provider/code_trip.dart';
+import 'package:syt/tripPage/data/provider/notifications.dart';
+import 'package:syt/tripPage/data/provider/estimate_arrival.dart';
+import 'package:syt/requestRidePage/Ui/ride_request_page.dart';
+import 'package:syt/uappInitliaze/app_initialize.dart';
+import 'package:syt/universalServices/token_service.dart';
 
 const String taskName = "locationTracking";
 

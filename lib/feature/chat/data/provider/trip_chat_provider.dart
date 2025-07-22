@@ -6,7 +6,7 @@ import 'package:syt/feature/chat/data/models/chat_model.dart';
 import 'package:syt/feature/chat/data/provider/chat_manager.dart';
 import 'package:syt/feature/chat/data/service/history_chat_service.dart';
 import 'package:syt/notifications/data/models/message_payload.dart';
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/universalServices/token_service.dart';
 
 class ChatProvider extends ChangeNotifier {
   int? _travelId;

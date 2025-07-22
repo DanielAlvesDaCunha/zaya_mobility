@@ -4,7 +4,7 @@
 import 'dart:convert'; // Pode ser útil para logs mais detalhados, mas não estritamente necessário aqui.
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart'; // Para debugPrint
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/universalServices/token_service.dart';
 import 'package:syt/utils/base_url.dart'; // Seu serviço de token
 // Removido import de 'package:syt/utils/base_url.dart;' já que a URL completa será usada.
 // Se você ainda quiser construir a URL a partir de uma base, pode reintroduzir.

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/universalServices/token_service.dart';
 
 class TripChatManager {
   static const _host = 'empresas.syt.pt';

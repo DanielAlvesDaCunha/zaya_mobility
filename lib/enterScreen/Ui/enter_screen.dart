@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:syt/login/Ui/LoginPassenger.dart';
+import 'package:syt/login/Ui/login_passenger.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/universalServices/token_service.dart';
 
 class EnterScreen extends StatefulWidget {
   const EnterScreen({super.key});
@@ -20,57 +20,31 @@ class _EnterScreenState extends State<EnterScreen> {
 
   Future<void> _initializeAppAndNavigate() async {
     try {
-      final startTime = DateTime.now();
+      // Executa as tarefas de inicialização e a verificação do token em paralelo.
+      final results = await Future.wait([
+        TokenService.getToken(), // ✅ USA O MÉTODO INTELIGENTE
+        Permission.notification.request(),
+        Future.delayed(const Duration(seconds: 2)), // Garante um tempo mínimo de splash
+      ]);
 
-      // Pega o token armazenado (sem refresh automático)
-      final String? token = await TokenService.getStoredTokenWithoutRefresh();
-
-      // Pede permissão de notificação
-      final PermissionStatus notificationStatus =
-          await Permission.notification.request();
-
-      // Trate permissão negada permanentemente
-      if (notificationStatus.isPermanentlyDenied) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Permissões de notificação foram negadas. Algumas funcionalidades podem estar limitadas.',
-              ),
-              action: SnackBarAction(
-                label: 'Configurações',
-                onPressed: openAppSettings,
-              ),
-            ),
-          );
-        }
-      }
-
-      // Garante um delay mínimo para melhor UX (1 segundo)
-      final elapsed = DateTime.now().difference(startTime);
-      final remaining = const Duration(milliseconds: 1000) - elapsed;
-      if (remaining > Duration.zero) {
-        await Future.delayed(remaining);
-      }
+      // Pega o resultado da verificação do token
+      final token = results[0] as String?;
 
       if (!mounted) return;
 
-      // Navega para a tela certa de acordo com o token
+      // Navega para a tela certa com base no resultado do token
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => token != null && token.isNotEmpty
+          builder: (_) => (token != null)
               ? const PassengerHomeScreen()
               : const LoginPassenger(),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-
-      // Mostra erro e vai para login
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao inicializar: $e')),
-      );
+      debugPrint("Erro ao inicializar o app: $e");
+      // Em caso de erro, sempre vai para a tela de login por segurança
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const LoginPassenger()),
@@ -107,10 +81,6 @@ class _EnterScreenState extends State<EnterScreen> {
                 color: Colors.white,
               ),
               const SizedBox(height: 10),
-              const Text(
-                'Carregando...',
-                style: TextStyle(color: Colors.white, fontSize: 16),
-              ),
             ],
           ),
         ),

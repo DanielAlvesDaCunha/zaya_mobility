@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';  // Usando Flutter Secure Storage
 import 'package:http/http.dart' as http;
 import 'package:syt/feature/chat/data/models/chat_model.dart'; // Seu ChatMessage
-import 'package:syt/universalServices/TokenService.dart';
+import 'package:syt/universalServices/token_service.dart';
 import 'package:syt/utils/base_url.dart';
 
 class ChatHistoryService {

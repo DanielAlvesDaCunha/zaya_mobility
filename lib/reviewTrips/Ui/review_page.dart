@@ -4,7 +4,7 @@ import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:syt/UniversalWidgetsS/gradient_button_review.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
 
-import 'package:syt/reviewTrips/data/service/ReviewService.dart';
+import 'package:syt/reviewTrips/data/service/review_service.dart';
 
 class ReviewPage extends StatefulWidget {
   const ReviewPage({super.key, this.travelId});
