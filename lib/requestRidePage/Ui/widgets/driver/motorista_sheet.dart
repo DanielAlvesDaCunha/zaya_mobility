@@ -177,19 +177,19 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
         if (!mounted) return;
         switch (status) {
           case PassengerStatus.waitingResponse:
+            // This state is fine, no navigation happens.
             break;
+
           case PassengerStatus.inTrip:
+            // --- FIX STARTS HERE ---
             _refusalDisplayTimer?.cancel();
-            setState(() {
-              _isChoosing = false;
-              _currentlySelectedDriverId = null;
-              _driverDisplayingRefusalStateId = null;
-            });
-            if (Navigator.canPop(context)) {
-              Navigator.of(context).pop();
-            }
+            // The sheet should not close itself.
+            // Just notify the parent widget that the trip is accepted.
+            // The parent widget will then close the sheet.
             widget.onTripAccepted(resp);
+            // --- FIX ENDS HERE ---
             break;
+            
           case PassengerStatus.searching:
             final int? refusedDriverIdFromSelection =
                 _currentlySelectedDriverId;
@@ -204,7 +204,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
             });
 
             if (refusedDriverIdFromSelection != null) {
-              // **AJUSTE 1: Mostrar "Recusado" por 1 segundo**
               _refusalDisplayTimer = Timer(const Duration(seconds: 1), () {
                 if (!mounted) return;
                 bool needsToBlock = false;
@@ -215,12 +214,10 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                   });
                   needsToBlock = true;
                 } else {
-
                   needsToBlock = true;
                 }
 
                 if (needsToBlock) {
-                  // **AJUSTE 2: Bloquear por 20 segundos**
                   _blockDriverTemporarily(refusedDriverIdFromSelection,
                       duration: const Duration(seconds: 20));
                 }

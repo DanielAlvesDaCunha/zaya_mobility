@@ -298,6 +298,7 @@ class PassengerService {
         throw Exception("Token JWT não encontrado.");
       }
 
+      debugPrint('checkIfPassengerIsOnTravel - Requesting: ${url.toString()}');
       final response = await http.get(
         url,
         headers: {
@@ -306,11 +307,14 @@ class PassengerService {
         },
       );
 
+      debugPrint('checkIfPassengerIsOnTravel - Status Code: ${response.statusCode}');
+      debugPrint('checkIfPassengerIsOnTravel - Body: ${response.body}');
+      
       final data = jsonDecode(response.body);
       return data is Map<String, dynamic> ? data : {'error': data};
     } catch (e) {
+      debugPrint('checkIfPassengerIsOnTravel - Error: ${e.toString()}');
       return {'error': e.toString()};
     }
   }
-  
 }

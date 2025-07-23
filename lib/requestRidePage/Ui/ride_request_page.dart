@@ -119,13 +119,14 @@ class _RideRequestPageState extends State<RideRequestPage>
 
   void _checkAndUpdateLocationsReady() {
     if (!mounted) return;
-    
+
     final rideProvider = Provider.of<RideProvider>(context, listen: false);
-    final payProvider = Provider.of<PayForTravelProvider>(context, listen: false);
+    final payProvider =
+        Provider.of<PayForTravelProvider>(context, listen: false);
 
     final bool wereLocationsReady = _areLocationsReady;
     final bool areNowReady = rideProvider.originPosition != null &&
-          rideProvider.destinationPosition != null;
+        rideProvider.destinationPosition != null;
 
     // 1. Se as localizações acabaram de ficar prontas...
     if (!wereLocationsReady && areNowReady) {
@@ -136,7 +137,7 @@ class _RideRequestPageState extends State<RideRequestPage>
         vehicleCategory: widget.selectedCar,
       );
     }
-    
+
     // 3. O estado da tela é atualizado para que os widgets possam ser habilitados.
     if (_areLocationsReady != areNowReady) {
       setState(() {
@@ -384,9 +385,9 @@ class _RideRequestPageState extends State<RideRequestPage>
         // ───────── callbacks ─────────
         onTripAccepted: (resp) {
           if (!mounted) return;
-          _rideSearchActive = false; // ← ADICIONE
-          Navigator.pop(context, 'internal'); // fecha folha
-          _navigateToTripPage(resp); // vai para TripPage
+          _rideSearchActive = false;
+          Navigator.pop(context, 'internal'); // This correctly closes the sheet
+          _navigateToTripPage(resp);
         },
         onDriverRefused: () {
           // NÃO fecha a folha: continua buscando
@@ -422,12 +423,23 @@ class _RideRequestPageState extends State<RideRequestPage>
           "[RideRequestPage] ERRO: Dados insuficientes para navegar para a TripPage.");
       return;
     }
+
+    // --- APLICAÇÃO DA SUA IDEIA: LIMPAR TUDO ANTES DE NAVEGAR ---
+    // Você está 100% certo. Antes de ir para a tela da corrida,
+    // precisamos garantir que o estado das telas anteriores seja limpo.
+    // O `context` aqui é o da RideRequestPage, que ainda é válido.
+    // Usamos `listen: false` porque estamos dentro de uma função/callback.
+    Provider.of<PayForTravelProvider>(context, listen: false).resetState();
+
     final driverLocation =
         LatLng(driverData['latitude'], driverData['longitude']);
     final passengerLocation = LatLng(
         passengerData['initial_latitude'], passengerData['initial_longitude']);
     final passengerDestination = LatLng(
         passengerData['final_latitude'], passengerData['final_longitude']);
+        
+    // Esta é a maneira correta de "tirar tudo de anterior" da pilha de navegação.
+    // A combinação da limpeza de estado acima com esta navegação resolve o problema.
     navigatorKey.currentState?.pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (context) => TripPage(
@@ -440,7 +452,7 @@ class _RideRequestPageState extends State<RideRequestPage>
           driverPhotoUrl: photoUrl,
         ),
       ),
-      (route) => false,
+      (route) => false, // Este predicado remove todas as rotas anteriores.
     );
   }
 
@@ -487,7 +499,7 @@ class _RideRequestPageState extends State<RideRequestPage>
     _prm.dispose();
   }
 
-   @override
+  @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final screenWidth = MediaQuery.of(context).size.width;
@@ -511,7 +523,8 @@ class _RideRequestPageState extends State<RideRequestPage>
                   rideProvider.mapController = controller;
                   if (rideProvider.originPosition != null) {
                     controller.animateCamera(
-                      CameraUpdate.newLatLngZoom(rideProvider.originPosition!, 30),
+                      CameraUpdate.newLatLngZoom(
+                          rideProvider.originPosition!, 30),
                     );
                   }
                   await rideProvider.restoreMapState();
@@ -528,7 +541,8 @@ class _RideRequestPageState extends State<RideRequestPage>
               child: FloatingActionButton.small(
                 backgroundColor: Colors.white,
                 onPressed: () async {
-                  final currentProvider = Provider.of<RideProvider>(context, listen: false);
+                  final currentProvider =
+                      Provider.of<RideProvider>(context, listen: false);
                   await currentProvider.initializeRealTimeLocation();
                   if (currentProvider.originPosition != null) {
                     if (mounted) {
@@ -538,7 +552,8 @@ class _RideRequestPageState extends State<RideRequestPage>
                               currentProvider.originPosition!.longitude);
                     }
                     currentProvider.mapController?.animateCamera(
-                      CameraUpdate.newLatLngZoom(currentProvider.originPosition!, 15),
+                      CameraUpdate.newLatLngZoom(
+                          currentProvider.originPosition!, 15),
                     );
                     if (currentProvider.destinationPosition != null) {
                       await currentProvider.restoreMapState();
@@ -564,7 +579,6 @@ class _RideRequestPageState extends State<RideRequestPage>
               onEditDestination: () => _editLocation(isOrigin: false),
             ),
           ),
-
           if (isRequestingRide || isWaitingDriverAcceptance)
             Positioned(
               bottom: size.height * 0.028,
@@ -578,53 +592,56 @@ class _RideRequestPageState extends State<RideRequestPage>
           else
             // ✅ ADICIONE ESTE NOVO BLOCO
             Positioned(
-            bottom: size.height * 0.028,
-            left: 0,
-            right: 0,
-            child: isRequestingRide || isWaitingDriverAcceptance
-                ? GradientButton(
-                    text: "Cancelar Corrida",
-                    onPressed: _disconnectRide,
-                  )
-                : PaymentActionFooter(
-                    areLocationsReady: _areLocationsReady,
-                    selectedCar: widget.selectedCar,
-                    onPaymentConfirmed: () {
-                      if (!mounted) return;
-                      
-                      final rideProvider = Provider.of<RideProvider>(context, listen: false);
-                      
-                      setState(() {
-                        isRequestingRide = true;
-                        currentStep = 1;
-                      });
+              bottom: size.height * 0.028,
+              left: 0,
+              right: 0,
+              child: isRequestingRide || isWaitingDriverAcceptance
+                  ? GradientButton(
+                      text: "Cancelar Corrida",
+                      onPressed: _disconnectRide,
+                    )
+                  : PaymentActionFooter(
+                      areLocationsReady: _areLocationsReady,
+                      selectedCar: widget.selectedCar,
+                      onPaymentConfirmed: () {
+                        if (!mounted) return;
 
-                      _prm.startSearching(
-                        origin: rideProvider.originPosition!,
-                        destination: rideProvider.destinationPosition!,
-                        vehicleCategory: widget.selectedCar,
-                        onDriversFound: (drivers) {
-                          // ✅ CORREÇÃO APLICADA AQUI
-                          // Adiciona a verificação 'mounted' antes de chamar setState
-                          if (!mounted) return;
-                          
-                          _logic.originPosition = rideProvider.originPosition;
-                          _logic.destinationPosition = rideProvider.destinationPosition;
-                          setState(() => currentStep = 2);
-                          _exibirMotoristasProximos(drivers);
-                        },
-                        onError: (err) {
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text("Ocorreu um erro: ${err.toString()}")),
-                          );
-                          _disconnectRide();
-                        },
-                      );
-                    },
-                  ),
-          ),
-          
+                        final rideProvider =
+                            Provider.of<RideProvider>(context, listen: false);
+
+                        setState(() {
+                          isRequestingRide = true;
+                          currentStep = 1;
+                        });
+
+                        _prm.startSearching(
+                          origin: rideProvider.originPosition!,
+                          destination: rideProvider.destinationPosition!,
+                          vehicleCategory: widget.selectedCar,
+                          onDriversFound: (drivers) {
+                            // ✅ CORREÇÃO APLICADA AQUI
+                            // Adiciona a verificação 'mounted' antes de chamar setState
+                            if (!mounted) return;
+
+                            _logic.originPosition = rideProvider.originPosition;
+                            _logic.destinationPosition =
+                                rideProvider.destinationPosition;
+                            setState(() => currentStep = 2);
+                            _exibirMotoristasProximos(drivers);
+                          },
+                          onError: (err) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(
+                                      "Ocorreu um erro: ${err.toString()}")),
+                            );
+                            _disconnectRide();
+                          },
+                        );
+                      },
+                    ),
+            ),
           CurrentStepOverlay(
             screenHeight: screenWidth,
             screenWidth: screenWidth,
