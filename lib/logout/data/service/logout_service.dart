@@ -1,26 +1,37 @@
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // Usando Flutter Secure Storage
+import 'package:syt/universalServices/token_service.dart'; // <-- IMPORTANTE
 import 'package:syt/utils/base_url.dart';
 
 class LogoutService {
-  /// Faz logout do usuário: envia refresh token e access token, limpa local
+  /// Faz logout do usuário: garante um token de acesso válido, envia para a API, e limpa localmente.
   static Future<Map<String, dynamic>> logout() async {
     try {
       final _secureStorage = FlutterSecureStorage();
       final refreshToken = await _secureStorage.read(key: 'refresh_token');
-      final accessToken = await _secureStorage.read(key: 'access_token');
 
       if (refreshToken == null) {
+        // Se não há token, não há sessão para encerrar no servidor.
+        return {'success': true, 'message': 'Nenhuma sessão local para encerrar.'};
+      }
+
+      // ✅ CORREÇÃO DEFINITIVA: Pega um token de acesso VÁLIDO antes de fazer a chamada.
+      // O TokenService vai renová-lo se estiver expirado.
+      final accessToken = await TokenService.getToken();
+
+      // Se mesmo após a tentativa de renovação não conseguirmos um token,
+      // prosseguimos com o logout local.
+      if (accessToken == null) {
         return {
           'success': false,
-          'message': 'Refresh token não encontrado. Faça login novamente.'
+          'message': 'Não foi possível obter um token de acesso válido, mas o logout local será feito.'
         };
       }
 
       final headers = {
         'Content-Type': 'application/json',
-        if (accessToken != null) 'Authorization': 'Bearer $accessToken',
+        'Authorization': 'Bearer $accessToken', // <-- Usamos o token fresco aqui
       };
       final body = jsonEncode({'refresh': refreshToken});
 
@@ -32,20 +43,19 @@ class LogoutService {
 
       print('Logout API: ${response.statusCode} - ${response.body}');
 
-      if (response.statusCode == 200 || response.statusCode == 204) {
-        // Limpa tokens armazenados no Flutter Secure Storage
-        await _secureStorage.delete(key: 'access_token');
-        await _secureStorage.delete(key: 'refresh_token');
-
-        return {'success': true, 'message': 'Logout realizado com sucesso.'};
+      // Se o logout no servidor foi bem-sucedido (ou se o token já era inválido),
+      // consideramos a operação um sucesso.
+      if (response.statusCode == 200 || response.statusCode == 204 || response.statusCode == 401) {
+        return {'success': true, 'message': 'Sessão finalizada no servidor.'};
       } else {
         final errorBody = jsonDecode(response.body);
         return {
           'success': false,
-          'message': errorBody['detail'] ?? 'Falha ao fazer logout.'
+          'message': errorBody['detail'] ?? 'Falha ao fazer logout no servidor.'
         };
       }
     } catch (e) {
+      // Em caso de erro de conexão, ainda permitimos que o logout local prossiga.
       return {
         'success': false,
         'message': 'Erro de conexão ao fazer logout: $e'

@@ -227,23 +227,25 @@ Widget build(BuildContext context) {
 
           const Spacer(),
 
-          GradientButtonReview(
-            disabled: _isSubmitting || _submittedOk,
-            onPressed: _submit,
-            child: _submittedOk
+            SafeArea(
+            child: GradientButtonReview(
+              disabled: _isSubmitting || _submittedOk,
+              onPressed: _submit,
+              child: _submittedOk
                 ? const Text('Corrida avaliada',
-                    style:
-                        TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
+                  style:
+                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
                 : _isSubmitting
-                    ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child:
-                            CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Text('Enviar avaliação',
-                        style: TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
+                  ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child:
+                      CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Enviar avaliação',
+                    style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+            ),
 
           if (_statusMsg.isNotEmpty)
             Padding(
