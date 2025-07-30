@@ -33,7 +33,7 @@ class TripPage extends StatefulWidget {
   final String driverName;
   final int driverId;
   final String? code;
-  final String? vehicleCategory; // ← new!
+  final String? vehicleCategory;
   final int? travelId;
   final String? driverPhotoUrl;
 
@@ -55,7 +55,7 @@ class TripPage extends StatefulWidget {
 }
 
 class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
-  String _estimatedArrivalTime = "Calculando..."; // Tempo estimado
+  String _estimatedArrivalTime = "Calculando...";
 
   late LatLng _currentDriverLocation;
   LatLng? _driverLocation;
@@ -73,45 +73,44 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   Timer? _locationTimer;
   Timer? _rideStatusTimer;
 
-  int currentStep = 4; // 4: aguardando confirmação ou andamento da corrida
+  int currentStep = 4;
   bool _autoCenter = true;
   
   AnimationController? _driverAnimationController;
   late AnimationController _blinkController;
   late Animation<double> _opacityAnimation;
 
-  bool _driverIsNear = false; // Motorista está dentro do raio
-  int _countdownSeconds =
-      120; // Tempo de contagem quando o motorista estiver perto
-  Timer? _driverNearTimer; // Timer para decrementar contagem
-  bool _canCancel = true; // Indica se o passageiro ainda pode cancelar
+  bool _driverIsNear = false;
+  int _countdownSeconds = 120;
+  Timer? _driverNearTimer;
+  bool _canCancel = true;
   double _minDriverMovement = 20.0;
 
-  String? _passengerCode; // <<< Adicionado
-  ImageProvider? _avatar; // ← novo
+  String? _passengerCode;
+  ImageProvider? _avatar;
 
   int? _travelId;
 
   late final DateTime _openedAt;
-  DateTime? _chatExpiresAt; // ⭐ NOVO CAMPO
+  DateTime? _chatExpiresAt;
+  
+  // Provedores salvos para uso seguro no dispose
+  late PassengerUnreadMessagesProvider _unreadProvider;
+  late ChatProvider _chatProvider;
+
   @override
   void initState() {
     super.initState();
-    _loadDriverAvatar(); // só a foto do motorista
+    _loadDriverAvatar();
     _currentDriverLocation = widget.driverLocation;
     _driverLocation = widget.driverLocation;
-
-    debugPrint("[TripPage] initState -> motorista inicia em $_driverLocation");
     _openedAt = DateTime.now();
 
     _initializeCarIcon();
     _initializeCirclesAndRoutes();
     _fetchStreetNames();
-
-    // Inicia o polling de localização do motorista apenas uma vez
     _startDriverPolling();
 
-    // Inicializa o efeito de piscar
     _blinkController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
@@ -126,53 +125,40 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
     _drawFullRoute();
 
-    // Centraliza o mapa na localização do passageiro, se possível
-    if (_mapController != null) {
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLng(widget.passengerLocation),
-      );
-    }
     _travelId = widget.travelId;
     if (_travelId != null) {
       TripChatManager.travelId = _travelId!;
-      Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
+      // A inicialização dos providers será feita no didChangeDependencies
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Inicializa os providers aqui para garantir que o contexto é válido
+    _unreadProvider = Provider.of<PassengerUnreadMessagesProvider>(context, listen: false);
+    _chatProvider = Provider.of<ChatProvider>(context, listen: false);
+
+    if (_travelId != null) {
+      _unreadProvider.userEnteredTripPage(_travelId!);
+      _chatProvider.init(_travelId!);
     }
   }
 
   @override
   void dispose() {
-    debugPrint(
-        "[TripPage - Passageiro] dispose() chamado."); // Adicione um log para clareza
+    debugPrint("[TripPage - Passageiro] dispose() chamado.");
 
+    // ✅ CORREÇÃO: Cancela todos os timers para evitar o erro "setState() called after dispose()"
     _locationTimer?.cancel();
     _rideStatusTimer?.cancel();
+    _driverNearTimer?.cancel();
     _driverAnimationController?.dispose();
     _blinkController.dispose();
 
-    // Notifique o PassengerUnreadMessagesProvider que o usuário saiu da TripPage
-    // Isso ajuda a lógica de notificações na PassengerHomeScreen
-    try {
-      final passengerUnreadProvider =
-          Provider.of<PassengerUnreadMessagesProvider>(context, listen: false);
-      passengerUnreadProvider
-          .userLeftTripPage(); // Assumindo que você tem este método lá
-      debugPrint(
-          "[TripPage - Passageiro] passengerUnreadProvider.userLeftTripPage() chamado.");
-    } catch (e) {
-      debugPrint(
-          "[TripPage - Passageiro] Erro ao acessar PassengerUnreadMessagesProvider no dispose: $e");
-      // Isso pode acontecer se o provider já foi "disposed" ou o contexto não é mais válido
-      // para esta operação específica, embora `listen: false` seja geralmente seguro.
-    }
-
-    // Dispose do ChatProvider específico da TripPage
-    try {
-      Provider.of<ChatProvider>(context, listen: false).dispose();
-      debugPrint("[TripPage - Passageiro] ChatProvider.dispose() chamado.");
-    } catch (e) {
-      debugPrint(
-          "[TripPage - Passageiro] Erro ao acessar ChatProvider no dispose: $e");
-    }
+    // Usa as referências salvas dos providers, que é mais seguro.
+    _unreadProvider.userLeftTripPage();
+    _chatProvider.dispose();
 
     super.dispose();
   }
@@ -189,10 +175,11 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         Uint8List.view(data.buffer),
         width: 80,
       );
-      setState(() {
-        _carIcon = BitmapDescriptor.fromBytes(resizedData);
-      });
-      debugPrint("[TripPage] Ícone do carro carregado.");
+      if(mounted) {
+        setState(() {
+          _carIcon = BitmapDescriptor.fromBytes(resizedData);
+        });
+      }
     } catch (e) {
       debugPrint("[TripPage] Erro ao carregar ícone do carro: $e");
     }
@@ -206,7 +193,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   }
 
   Future<void> _cancelRide() async {
-    // Cancela os timers para interromper atualizações
     _locationTimer?.cancel();
     _rideStatusTimer?.cancel();
 
@@ -218,112 +204,69 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         finalLongitude: widget.passengerDestination.longitude,
         maxDistance: 10000,
         travelIsCancelled: true,
-        vehicleCategory: widget.vehicleCategory, // ← passa aqui
+        vehicleCategory: widget.vehicleCategory,
       );
 
       debugPrint("Resposta do cancelamento: $response");
-
-      bool cancelou = false;
-
-      // Se o status for 200 ou se o body indicar cancelamento
-      if ((response['status'] != null && response['status'] == 200) ||
-          (response['message'] != null &&
-              response['message']
-                  .toString()
-                  .toLowerCase()
-                  .contains("corrida cancelada")) ||
-          (response['passenger'] != null &&
-              response['passenger']['in_trip'] == false) ||
-          (response['travel_is_cancelled'] != null &&
-              response['travel_is_cancelled'] == true)) {
-        cancelou = true;
-      }
-      // Se o status for 404, verifique o body
-      else if (response['status'] == 404) {
-        if (response.containsKey('body')) {
-          final body = response['body'];
-          if (body['in_trip'] == false) {
-            cancelou = true;
-          }
-        }
-      }
-
-      if (cancelou) {
-        debugPrint("Corrida cancelada com sucesso!");
+      
+      if(mounted) {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
           (route) => false,
-        );
-      } else {
-        debugPrint(
-            "Erro ao cancelar a corrida: ${response['error'] ?? response}");
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível cancelar a corrida.')),
         );
       }
     } catch (e) {
-      if (e
-          .toString()
-          .toLowerCase()
-          .contains("passageiro já está em uma viagem")) {
-        debugPrint(
-            "Corrida cancelada (erro: Passageiro já está em uma viagem).");
-        Navigator.pushAndRemoveUntil(
+      debugPrint("Exceção ao cancelar a corrida: $e");
+      if(mounted) {
+         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
           (route) => false,
-        );
-      } else {
-        debugPrint("Exceção ao cancelar a corrida: $e");
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Falha ao cancelar a corrida.')),
         );
       }
     }
   }
 
   void _initializeCirclesAndRoutes() {
-    setState(() {
-      _circles.add(
-        Circle(
-          circleId: const CircleId('passenger_circle'),
-          center: widget.passengerLocation,
-          radius: 30,
-          fillColor: Colors.blue.withOpacity(1),
-          strokeColor: Colors.blue,
-          strokeWidth: 2,
-        ),
-      );
-      _circles.add(
-        Circle(
-          circleId: const CircleId('destination_circle'),
-          center: widget.passengerDestination,
-          radius: 30,
-          fillColor: Colors.orange.withOpacity(1),
-          strokeColor: Colors.orange,
-          strokeWidth: 2,
-        ),
-      );
-    });
+    if(mounted) {
+      setState(() {
+        _circles.add(
+          Circle(
+            circleId: const CircleId('passenger_circle'),
+            center: widget.passengerLocation,
+            radius: 30,
+            fillColor: Colors.blue.withOpacity(1),
+            strokeColor: Colors.blue,
+            strokeWidth: 2,
+          ),
+        );
+        _circles.add(
+          Circle(
+            circleId: const CircleId('destination_circle'),
+            center: widget.passengerDestination,
+            radius: 30,
+            fillColor: Colors.orange.withOpacity(1),
+            strokeColor: Colors.orange,
+            strokeWidth: 2,
+          ),
+        );
+      });
+    }
   }
 
   Future<void> _drawFullRoute() async {
     try {
       final routeProvider = context.read<RideProvider>();
-
+      if(!mounted) return;
       setState(() => _polylines.clear());
 
-      // ────────────────────────────────────────────────────────────
-      //  STEP 4 ▸ motorista → passageiro
-      // ────────────────────────────────────────────────────────────
       if (currentStep == 4) {
         await routeProvider.getDriverToPassenger(
           _driverLocation ?? widget.driverLocation,
           widget.passengerLocation,
         );
-
-        if (routeProvider.driverToPassenger.isNotEmpty) {
+        if (mounted && routeProvider.driverToPassenger.isNotEmpty) {
           setState(() {
             _polylines.add(
               Polyline(
@@ -335,18 +278,12 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             );
           });
         }
-      }
-
-      // ────────────────────────────────────────────────────────────
-      //  STEP 5 ▸ passageiro (no carro) → destino
-      // ────────────────────────────────────────────────────────────
-      else if (currentStep == 5) {
+      } else if (currentStep == 5) {
         await routeProvider.getPassengerToDest(
           _driverLocation ?? widget.driverLocation,
           widget.passengerDestination,
         );
-
-        if (routeProvider.passengerToDestination.isNotEmpty) {
+        if (mounted && routeProvider.passengerToDestination.isNotEmpty) {
           setState(() {
             _polylines.add(
               Polyline(
@@ -370,7 +307,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         widget.passengerLocation.latitude,
         widget.passengerLocation.longitude,
       );
-      if (passengerPlacemarks.isNotEmpty) {
+      if (mounted && passengerPlacemarks.isNotEmpty) {
         final placemark = passengerPlacemarks.first;
         setState(() {
           _passengerStreet =
@@ -381,7 +318,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         widget.passengerDestination.latitude,
         widget.passengerDestination.longitude,
       );
-      if (destinationPlacemarks.isNotEmpty) {
+      if (mounted && destinationPlacemarks.isNotEmpty) {
         final placemark = destinationPlacemarks.first;
         setState(() {
           _destinationStreet =
@@ -397,7 +334,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
   void _startDriverPolling() {
     _locationTimer?.cancel();
-
     _locationTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
       if (!mounted) {
         _locationTimer?.cancel();
@@ -405,21 +341,18 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       }
 
       try {
+        // ✅ CORREÇÃO: A verificação de status agora está dentro de um try-catch.
+        // Se houver um erro de rede aqui, ele será capturado e não fará nada,
+        // simplesmente tentará de novo no próximo ciclo do timer.
         final statusResponse = await PassengerService.checkIfPassengerIsOnTravel();
 
-        if (!mounted) {
-          _locationTimer?.cancel();
-          return;
-        }
+        if (!mounted) return;
 
-        // ✅ CORREÇÃO APLICADA AQUI
-        // Esta nova condição é mais robusta. Ela considera que a corrida terminou
-        // se a resposta for nula, se a chave 'in_trip' for diferente de 'true',
-        // ou se a resposta contiver um erro.
-        if (statusResponse == null || statusResponse['in_trip'] != true) {
+        // A corrida só termina se a API explicitamente disser que não está em viagem.
+        if (statusResponse != null && statusResponse['in_trip'] != true) {
           _locationTimer?.cancel();
           if (mounted) {
-            final bool travelFinished = statusResponse?['travel_is_finished'] == true;
+            final bool travelFinished = statusResponse['travel_is_finished'] == true;
             if (travelFinished && _travelId != null) {
               Navigator.pushAndRemoveUntil(
                 context,
@@ -427,7 +360,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 (route) => false,
               );
             } else {
-              // Se a corrida foi cancelada ou simplesmente não está mais ativa, volta para a HomeScreen.
               Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
@@ -448,10 +380,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           vehicleCategory: widget.vehicleCategory,
         );
         
-        if (!mounted) {
-            _locationTimer?.cancel();
-            return;
-        }
+        if (!mounted) return;
 
         final passenger = response['passenger'];
         if (passenger == null) return;
@@ -463,7 +392,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
               if (idFromPassenger != null) {
                 _travelId = idFromPassenger as int;
                 TripChatManager.travelId = _travelId!;
-                Provider.of<ChatProvider>(context, listen: false).init(_travelId!);
+                _chatProvider.init(_travelId!);
               }
             }
             if (passenger['code'] != null) {
@@ -489,52 +418,48 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           });
         }
       } catch (e) {
+        // Se o erro for de autenticação, desloga.
         if (e.toString().contains('Token JWT não encontrado')) {
           debugPrint("[TripPage] Fomos deslogados. A parar o polling.");
           _locationTimer?.cancel();
         } else {
-          debugPrint('[TripPage] Erro durante o polling: $e');
+          // Para qualquer outro erro (como falha de rede), apenas imprime o log e tenta de novo.
+          debugPrint('[TripPage] Erro de rede durante o polling, tentando novamente em 5s: $e');
         }
       }
     });
   }
-
-  
   
   void _checkDriverDistance(LatLng driverLoc, LatLng passengerLoc) {
-    // Define o limite como 50 metros (ou outro valor que você precise)
     const double proximityThreshold = 100.0;
-
-    // Calcula a distância entre a localização do passageiro e a do motorista
     double distance = calculateDistance(passengerLoc, driverLoc);
+    debugPrint("Distância entre motorista e passageiro: ${distance.toStringAsFixed(1)} metros");
 
-    debugPrint(
-        "Distância entre motorista e passageiro: ${distance.toStringAsFixed(1)} metros");
-
-    // Se o motorista estiver dentro do limite e ainda não notificamos...
     if (distance <= proximityThreshold && !_driverIsNear) {
       setState(() => _driverIsNear = true);
-      _startDriverNearCountdown(); // ← aqui
-      Provider.of<NotificationProvider>(context, listen: false)
-          .showDriverNotification();
+      _startDriverNearCountdown();
+      Provider.of<NotificationProvider>(context, listen: false).showDriverNotification();
     } else if (distance > proximityThreshold && _driverIsNear) {
       setState(() => _driverIsNear = false);
-      _resetDriverNearCountdown(); // ← aqui
+      _resetDriverNearCountdown();
     }
   }
 
   void _updateDriverMarker() {
-    _markers.removeWhere((m) => m.markerId.value == 'driver_marker');
-    _markers.add(
-      Marker(
-        markerId: const MarkerId('driver_marker'),
-        position: _driverLocation!,
-        icon: _carIcon ?? BitmapDescriptor.defaultMarker,
-      ),
-    );
-    if (_autoCenter && _mapController != null) {
-      _mapController!.animateCamera(CameraUpdate.newLatLng(_driverLocation!));
-    }
+    if(!mounted || _driverLocation == null) return;
+    setState(() {
+      _markers.removeWhere((m) => m.markerId.value == 'driver_marker');
+      _markers.add(
+        Marker(
+          markerId: const MarkerId('driver_marker'),
+          position: _driverLocation!,
+          icon: _carIcon ?? BitmapDescriptor.defaultMarker,
+        ),
+      );
+      if (_autoCenter && _mapController != null) {
+        _mapController!.animateCamera(CameraUpdate.newLatLng(_driverLocation!));
+      }
+    });
   }
 
   double calculateDistance(LatLng start, LatLng end) {
@@ -551,11 +476,9 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   }
 
   Future<void> _updateEstimatedArrivalTime() async {
-    final provider =
-        Provider.of<EstimatedArrivalProvider>(context, listen: false);
+    if(!mounted || _driverLocation == null) return;
+    final provider = Provider.of<EstimatedArrivalProvider>(context, listen: false);
 
-    // Se currentStep == 3 -> indo buscar passageiro
-    // Se currentStep == 4 -> indo ao destino
     if (currentStep == 4) {
       await provider.fetchEstimatedArrivalTime(
         _driverLocation!,
@@ -567,23 +490,25 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         widget.passengerDestination,
       );
     }
-    // A propriedade "estimatedTime" será atualizada dentro do provider e a UI notificada.
   }
 
   void _startDriverNearCountdown() {
-    // Evita múltiplos timers
     _driverNearTimer?.cancel();
-
+    if(!mounted) return;
     setState(() {
-      _countdownSeconds = 120; // reinicia contagem
+      _countdownSeconds = 120;
     });
 
     _driverNearTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if(!mounted) {
+        t.cancel();
+        return;
+      }
       if (_countdownSeconds > 0) {
         setState(() => _countdownSeconds--);
       } else {
-        t.cancel(); // terminou
-        setState(() {}); // força rebuild para habilitar o botão
+        t.cancel();
+        setState(() {});
       }
     });
   }
@@ -591,42 +516,26 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   void _resetDriverNearCountdown() {
     _driverNearTimer?.cancel();
     _driverNearTimer = null;
-    setState(() => _countdownSeconds = 0); // 0 = sem bloqueio
+    if(mounted) {
+      setState(() => _countdownSeconds = 0);
+    }
   }
 
   Future<void> _loadDriverAvatar() async {
     final url = widget.driverPhotoUrl;
-    if (url == null || url.isEmpty) {
-      debugPrint("⚠ Sem driverPhotoUrl válido");
-      return;
-    }
-    debugPrint("🔄 Baixando avatar do motorista: $url");
+    if (url == null || url.isEmpty) return;
     final img = await UserPhotoService.fetchAndCacheDriverPhoto(url);
-    if (img == null) {
-      debugPrint("❌ Falha ao baixar avatar do motorista");
-    } else {
-      debugPrint("✅ Avatar do motorista carregado");
-      if (mounted) setState(() => _avatar = img);
+    if (img != null && mounted) {
+      setState(() => _avatar = img);
     }
   }
   
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
-    // 2. Pega a contagem para a viagem atual de forma segura
-    final int unreadMessagesForThisTrip = _travelId == null
-        ? 0 // Se o ID for nulo, a contagem é 0
-        : unreadProvider
-            .getUnreadCountForTravel(_travelId!); // Senão, busca a contagem
-    // 3. Calcula o offset responsivo
-    final double responsiveOffset = size.width * 0.01;
-    final double responsiveHeight = size.height * 0.1;
     
     return WillPopScope(
-      // Retornar false ➜ não deixa sair desta tela
       onWillPop: () async => false,
-
       child: Builder(
         builder: (BuildContext innerContext) {
           final size = MediaQuery.of(innerContext).size;
@@ -643,7 +552,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                     if (_driverLocation != null) _updateDriverMarker();
                   },
                   onCameraMoveStarted: () {
-                    setState(() => _autoCenter = false);
+                    if(mounted) setState(() => _autoCenter = false);
                   },
                   myLocationEnabled: true,
                   markers: _markers,
@@ -688,7 +597,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1) Indicador de progresso
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: List.generate(5, (index) {
@@ -712,10 +620,8 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             }),
           ),
           SizedBox(height: size.height * 0.02),
-          // 2) Título e Estimativa de Chegada
           Padding(
-            padding: const EdgeInsets.only(
-                left: 8, right: 8), // Adicionado padding à direita
+            padding: const EdgeInsets.only(left: 8, right: 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -797,10 +703,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
               ],
             ),
           ),
-
-          SizedBox(height: size.height * 0.01), // Espaçamento ajustado
-
-          // 3) Linha com Avatar, Nome, e SpeedDial
+          SizedBox(height: size.height * 0.01),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -836,17 +739,12 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                   ],
                 ),
               ),
-
-              // >>>>>>>> BOTÃO ADICIONADO AQUI <<<<<<<<<<
               _buildSpeedDialMenu(size),
             ],
           ),
-
           SizedBox(height: size.height * 0.02),
-          // 4) Linha com Endereços
           Padding(
-            padding: const EdgeInsets.only(
-                left: 8.0, right: 8.0), // Adicionado padding
+            padding: const EdgeInsets.only(left: 8.0, right: 8.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -885,7 +783,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     );
   }
 
-  /// MÉTODO PARA O BOTÃO DE CANCELAR (inalterado)
   SpeedDialChild _buildCancelButton() {
     if (!_driverIsNear || _countdownSeconds == 0) {
       return SpeedDialChild(
@@ -909,33 +806,26 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildSpeedDialMenu(
-    Size size,
-  ) {
+  Widget _buildSpeedDialMenu(Size size) {
     final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
-
-    // Usa a variável correta (_travelId) e trata o caso nulo
     final int unreadMessagesForThisTrip = _travelId == null
         ? 0
         : unreadProvider.getUnreadCountForTravel(_travelId!);
-    // 3. Calcula o offset responsivo
     final double responsiveOffset = size.width * 0.01;
-    final double responsiveHeight = size.height * 0.1;
+    
     return Container(
-      alignment: Alignment.center, // <<< ADICIONE ESTA LINHA
-
+      alignment: Alignment.center,
       width: size.width * 0.15,
       margin: EdgeInsets.only(right: size.width * 0.01),
       child: SpeedDial(
-        // 1. Badge no botão principal
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            const Center(child: Icon(Icons.menu)), // Ícone centralizado
+            const Center(child: Icon(Icons.menu)),
             if (unreadMessagesForThisTrip > 0)
               Positioned(
-                top: -responsiveOffset, // Ajuste para ficar fora
-                right: -responsiveOffset, // Ajuste para ficar fora
+                top: -responsiveOffset,
+                right: -responsiveOffset,
                 child: Container(
                   padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
@@ -962,8 +852,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         ),
         activeIcon: Icons.close,
         iconTheme: const IconThemeData(color: Colors.white, size: 24),
-        // The 'activeIconTheme' parameter doesn't exist in SpeedDial
-        // Using 'activeBackgroundColor' for active state styling
         activeBackgroundColor: const Color(0xFF0a488c),
         buttonSize: const Size(52, 52),
         childrenButtonSize: const Size(48, 48),
@@ -1001,7 +889,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           ),
           SpeedDialChild(
             child: Stack(
-              fit: StackFit.expand, // <--- CORREÇÃO
+              fit: StackFit.expand,
               clipBehavior: Clip.none,
               children: [
                 const Center(child: Icon(Icons.chat, color: Colors.white)),
@@ -1033,17 +921,8 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             backgroundColor: const Color(0xFF6C63FF),
             label: 'Chat',
             onTap: () {
-              if (_travelId == null) {
-                
-                return;
-              }
-              debugPrint("==========================================");
-              debugPrint("PASSO 1: Botão de chat CLICADO na UI.");
-              debugPrint(
-                  "-> Chamando chatSheetOpenedForTrip para a viagem #$_travelId...");
-              Provider.of<PassengerUnreadMessagesProvider>(context,
-                      listen: false)
-                  .chatSheetOpenedForTrip(_travelId!);
+              if (_travelId == null) return;
+              _unreadProvider.chatSheetOpenedForTrip(_travelId!);
               showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
@@ -1061,13 +940,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                   ),
                 ),
               ).whenComplete(() {
-                debugPrint("==========================================");
-                debugPrint("PASSO 4: BottomSheet do chat FOI FECHADO.");
-                debugPrint("-> Chamando chatSheetClosed...");
-                // QUANDO o chat for fechado, avisa o provider.
-                Provider.of<PassengerUnreadMessagesProvider>(context,
-                        listen: false)
-                    .chatSheetClosed();
+                _unreadProvider.chatSheetClosed();
               });
             },
           ),
