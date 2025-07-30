@@ -44,14 +44,14 @@ class MotoristasProximosSheet extends StatefulWidget {
     required DriverRefusedCallback onDriverRefused,
     required Future<void> Function() onDisconnectRide,
   }) async {
-    if (_isSheetOpen) return null; // já há uma aberta
+    if (_isSheetOpen) return null;
     _isSheetOpen = true;
 
     final String? result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      isDismissible: false, // tap fora NÃO fecha
-      enableDrag: true, // arrastar ↓ fecha
+      isDismissible: false,
+      enableDrag: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -69,7 +69,7 @@ class MotoristasProximosSheet extends StatefulWidget {
     );
 
     _isSheetOpen = false;
-    return result; // 'internal' ou null
+    return result;
   }
 
   static void updateDrivers(List<Map<String, dynamic>> list) {
@@ -84,12 +84,9 @@ class MotoristasProximosSheet extends StatefulWidget {
 class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
   bool _isChoosing = false;
   int? _currentlySelectedDriverId;
-
   List<Map<String, dynamic>> _allDriversMasterList = [];
   List<Map<String, dynamic>> _visibleDrivers = [];
-
   final Map<int, DateTime> _blockedUntil = {};
-
   int? _driverDisplayingRefusalStateId;
   Timer? _refusalDisplayTimer;
   ImageProvider? avatar;
@@ -130,15 +127,9 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     });
   }
 
-  // Função de bloqueio agora aceita a duração como parâmetro obrigatório
-  // para clareza, ou mantemos o default e passamos explicitamente.
-  // Vamos manter o default e passar explicitamente para esta chamada específica.
-  void _blockDriverTemporarily(int driverId,
-      {Duration duration = const Duration(seconds: 10)}) {
-    // Default continua 10s
+  void _blockDriverTemporarily(int driverId, {Duration duration = const Duration(seconds: 10)}) {
     _blockedUntil[driverId] = DateTime.now().add(duration);
     _refreshVisibleDrivers();
-
     Timer(duration, () {
       if (!mounted) return;
       _blockedUntil.remove(driverId);
@@ -150,7 +141,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     if (_isChoosing || _driverDisplayingRefusalStateId != null) return;
     _refusalDisplayTimer?.cancel();
 
-    // 🔄 NEW ─────────────  proteção contra null
     final origin = widget.logic.originPosition;
     final destination = widget.logic.destinationPosition;
     if (origin == null || destination == null) {
@@ -158,9 +148,8 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Origem ou destino não definidos.')));
       }
-      return; // sai cedo, evita exceção
+      return;
     }
-    // ───────────────────────────────────────────
 
     setState(() {
       _isChoosing = true;
@@ -170,29 +159,28 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
 
     widget.prm.confirmDriver(
       driverId: driverId,
-      origin: origin, // já seguros
+      origin: origin,
       destination: destination,
       vehicleCategory: widget.selectedCar,
       onStatusChanged: (status, resp) {
         if (!mounted) return;
         switch (status) {
           case PassengerStatus.waitingResponse:
-            // This state is fine, no navigation happens.
+            // Continua aguardando, nenhuma ação necessária.
             break;
 
+          // --- MUDANÇA APLICADA AQUI ---
+          // Tanto 'queued' quanto 'inTrip' significam que o motorista aceitou.
+          // A tela principal (RideRequestPage) vai diferenciar a mensagem a ser mostrada.
+          case PassengerStatus.queued:
           case PassengerStatus.inTrip:
-            // --- FIX STARTS HERE ---
             _refusalDisplayTimer?.cancel();
-            // The sheet should not close itself.
-            // Just notify the parent widget that the trip is accepted.
-            // The parent widget will then close the sheet.
+            // Notifica a tela pai que a viagem foi aceita para que ela feche o sheet e mude de estado.
             widget.onTripAccepted(resp);
-            // --- FIX ENDS HERE ---
             break;
             
           case PassengerStatus.searching:
-            final int? refusedDriverIdFromSelection =
-                _currentlySelectedDriverId;
+            final int? refusedDriverIdFromSelection = _currentlySelectedDriverId;
             _refusalDisplayTimer?.cancel();
 
             setState(() {
@@ -207,21 +195,15 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               _refusalDisplayTimer = Timer(const Duration(seconds: 1), () {
                 if (!mounted) return;
                 bool needsToBlock = false;
-                if (_driverDisplayingRefusalStateId ==
-                    refusedDriverIdFromSelection) {
-                  setState(() {
-                    _driverDisplayingRefusalStateId = null;
-                  });
+                if (_driverDisplayingRefusalStateId == refusedDriverIdFromSelection) {
+                  setState(() => _driverDisplayingRefusalStateId = null);
                   needsToBlock = true;
                 } else {
                   needsToBlock = true;
                 }
-
                 if (needsToBlock) {
-                  _blockDriverTemporarily(refusedDriverIdFromSelection,
-                      duration: const Duration(seconds: 20));
+                  _blockDriverTemporarily(refusedDriverIdFromSelection, duration: const Duration(seconds: 20));
                 }
-
                 if (_visibleDrivers.isEmpty) {
                   widget.onDriverRefused();
                 }
@@ -233,26 +215,25 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
             }
             break;
           case PassengerStatus.driversFound:
+            // Não faz nada, pois já está na tela de motoristas encontrados.
             break;
         }
       },
       onError: (error) async {
-  if (!mounted) return;
-  _refusalDisplayTimer?.cancel();
-  print(
-      "Erro ao confirmar motorista (ID: $_currentlySelectedDriverId): $error");
-  setState(() {
-    _isChoosing = false;
-    _currentlySelectedDriverId = null;
-    _driverDisplayingRefusalStateId = null;
-  });
-  await widget.onDisconnectRide();
-  widget.prm.dispose();
-  if (mounted) {
-    // THIS IS WHERE THE POPUP SHOULD BE TRIGGERED
-    await _showSaldoPopup(context);
-  }
-},
+        if (!mounted) return;
+        _refusalDisplayTimer?.cancel();
+        print("Erro ao confirmar motorista (ID: $_currentlySelectedDriverId): $error");
+        setState(() {
+          _isChoosing = false;
+          _currentlySelectedDriverId = null;
+          _driverDisplayingRefusalStateId = null;
+        });
+        await widget.onDisconnectRide();
+        widget.prm.dispose();
+        if (mounted) {
+          await _showSaldoPopup(context);
+        }
+      },
     );
   }
 
@@ -282,9 +263,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
       maxChildSize: .8,
       builder: (_, scrollController) {
         Widget sheetContent;
-        if (_allDriversMasterList.isEmpty &&
-            !_isChoosing &&
-            _driverDisplayingRefusalStateId == null) {
+        if (_allDriversMasterList.isEmpty && !_isChoosing && _driverDisplayingRefusalStateId == null) {
           sheetContent = Container(
             alignment: Alignment.center,
             padding: const EdgeInsets.all(20.0),
@@ -293,25 +272,15 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               children: <Widget>[
                 const CircularProgressIndicator(),
                 const SizedBox(height: 16),
-                Text(
-                  "Procurando motoristas próximos...",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16.0, color: Colors.grey.shade700),
-                ),
+                Text("Procurando motoristas próximos...", textAlign: TextAlign.center, style: TextStyle(fontSize: 16.0, color: Colors.grey.shade700)),
               ],
             ),
           );
-        } else if (_visibleDrivers.isEmpty &&
-            !_isChoosing &&
-            _driverDisplayingRefusalStateId == null) {
+        } else if (_visibleDrivers.isEmpty && !_isChoosing && _driverDisplayingRefusalStateId == null) {
           sheetContent = Container(
             alignment: Alignment.center,
             padding: const EdgeInsets.all(20.0),
-            child: Text(
-              "Nenhum motorista disponível no momento.\nAguarde ou tente novamente mais tarde.",
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16.0, color: Colors.grey.shade700),
-            ),
+            child: Text("Nenhum motorista disponível no momento.\nAguarde ou tente novamente mais tarde.", textAlign: TextAlign.center, style: TextStyle(fontSize: 16.0, color: Colors.grey.shade700)),
           );
         } else {
           sheetContent = ListView.builder(
@@ -323,19 +292,14 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               final distanceValue = (d['distance'] as num?) ?? 0;
               final travelPriceValue = (d['travel_price'] as num?) ?? 0;
               final dist = distanceValue / 1000;
-              final bool isThisDriverSelectedForLoading =
-                  _currentlySelectedDriverId == driverId && _isChoosing;
-              final bool isThisDriverDisplayingRefusal =
-                  _driverDisplayingRefusalStateId == driverId;
+              final bool isThisDriverSelectedForLoading = _currentlySelectedDriverId == driverId && _isChoosing;
+              final bool isThisDriverDisplayingRefusal = _driverDisplayingRefusalStateId == driverId;
 
               Widget trailingWidget;
               if (isThisDriverSelectedForLoading) {
                 trailingWidget = const Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2.5)),
+                    SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
                     SizedBox(height: 4),
                     Text("Aguardando...", style: TextStyle(fontSize: 10)),
                   ]),
@@ -345,54 +309,41 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.close, color: Colors.red, size: 24),
                     SizedBox(height: 4),
-                    Text("Recusado",
-                        style: TextStyle(fontSize: 10, color: Colors.red)),
+                    Text("Recusado", style: TextStyle(fontSize: 10, color: Colors.red)),
                   ]),
                 );
               } else {
                 trailingWidget = GradientButtonLess(
                   text: 'Selecionar',
-                  onPressed:
-                      (_isChoosing || _driverDisplayingRefusalStateId != null)
-                          ? null
-                          : () => _handleSelect(driverId),
+                  onPressed: (_isChoosing || _driverDisplayingRefusalStateId != null) ? null : () => _handleSelect(driverId),
                 );
               }
               return ListTile(
                 leading: FutureBuilder<ImageProvider?>(
-                  future: UserPhotoService.getUserPhotoProviderByUrl(
-                      d['driver_photo']),
+                  future: UserPhotoService.getUserPhotoProviderByUrl(d['driver_photo']),
                   builder: (context, snapshot) {
                     final driverPhoto = snapshot.data;
                     return CircleAvatar(
-                        backgroundColor: const Color.fromARGB(0, 0, 0, 0),
-                        child: CircleAvatar(
-                          backgroundColor: const Color.fromARGB(
-                              0, 96, 125, 139), // cor de fundo visível
-                          radius: size.width * 0.12,
-                          backgroundImage: driverPhoto,
-                          child: driverPhoto == null
-                              ? Icon(Icons.person,
-                                  size: size.width * 0.12,
-                                  color: Colors.white) // branco sobre azul
-                              : null,
-                        ));
+                      backgroundColor: Colors.transparent,
+                      child: CircleAvatar(
+                        backgroundColor: Colors.blueGrey,
+                        radius: size.width * 0.12,
+                        backgroundImage: driverPhoto,
+                        child: driverPhoto == null ? Icon(Icons.person, size: size.width * 0.12, color: Colors.white) : null,
+                      )
+                    );
                   },
                 ),
-                title: Text(d['driver_name'] ?? 'Motorista desconhecido',
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                title: Text(d['driver_name'] ?? 'Motorista desconhecido', style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Distância: ${dist.toStringAsFixed(1)} km'),
-                      Text('Preço: € ${travelPriceValue.toStringAsFixed(2)}'),
-                      Text(
-                          'Veículo: ${d['vehicle']?['license_plate'] ?? 'N/A'} — ${d['vehicle']?['model'] ?? ''} (${d['vehicle']?['color'] ?? ''})'),
-                    ]),
-                trailing: SizedBox(
-                    width: size.width * .3,
-                    height: size.height * .06,
-                    child: Center(child: trailingWidget)),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Distância: ${dist.toStringAsFixed(1)} km'),
+                    Text('Preço: € ${travelPriceValue.toStringAsFixed(2)}'),
+                    Text('Veículo: ${d['vehicle']?['license_plate'] ?? 'N/A'} — ${d['vehicle']?['model'] ?? ''} (${d['vehicle']?['color'] ?? ''})'),
+                  ]
+                ),
+                trailing: SizedBox(width: size.width * .3, height: size.height * .06, child: Center(child: trailingWidget)),
               );
             },
           );
