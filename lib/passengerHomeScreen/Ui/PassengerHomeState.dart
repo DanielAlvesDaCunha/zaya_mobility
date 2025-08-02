@@ -54,7 +54,7 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   StreamSubscription<Position>? _positionStreamSubscription;
   final String driverName = 'Default Driver';
   bool _locationGranted = false;
-
+  
   // Constante para o zoom padrão do mapa
   static const double _defaultZoom = 15.0;
   final Completer<GoogleMapController> _mapReady = Completer();
@@ -63,7 +63,7 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
 
   late final PassengerChatOrchestrator _chatOrchestrator; // <<< MUDANÇA
 
-  @override
+   @override
   void initState() {
     super.initState();
     _chatOrchestrator = PassengerChatOrchestrator(); // <<< MUDANÇA

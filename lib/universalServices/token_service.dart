@@ -61,8 +61,7 @@ class TokenService {
     if (refreshToken == null) {
       debugPrint(
           '[TokenService] FALHA: Refresh token não encontrado. Redirecionando para login.');
-      await clearTokens();
-      redirectToLogin();
+     
       return null;
     }
 
@@ -85,8 +84,7 @@ class TokenService {
         if (newRefreshToken == null) {
           debugPrint(
               '[TokenService] FALHA CRÍTICA: A renovação foi bem-sucedida, mas nenhum novo refresh token foi fornecido. O token antigo agora está na blacklist. Deslogando por segurança.');
-          await clearTokens();
-          redirectToLogin();
+          
           return null; // Interrompe o fluxo
         }
 

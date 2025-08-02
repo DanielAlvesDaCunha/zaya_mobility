@@ -61,7 +61,7 @@ class PassengerChatManager {
       await _open(travelId, tripStartTime);
     }
   }
-
+  
   static Future<void> _open(int travelId, DateTime tripStartTime) async {
     if (_entries.containsKey(travelId) ||
         _openingInProgress.contains(travelId)) {

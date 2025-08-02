@@ -8,20 +8,20 @@ import 'package:syt/passengerHomeScreen/data/service/PassengerService.dart';
 typedef DriversCallback = void Function(List<Map<String, dynamic>> drivers);
 
 /// Callback para notificar sobre mudanças de status da viagem.
-typedef StatusCallback = void Function(PassengerStatus status, Map<String, dynamic> response);
+typedef StatusCallback = void Function(
+    PassengerStatus status, Map<String, dynamic> response);
 
 /// Callback para notificar quando um motorista recusa a corrida.
 typedef DriverRefusedCallback = void Function();
 
 /// Enum que representa os possíveis estados da solicitação de viagem do passageiro.
 enum PassengerStatus {
-  searching,          // Procurando motoristas
-  driversFound,       // Motoristas foram encontrados
-  waitingResponse,    // Aguardando o motorista escolhido aceitar
-  queued,             // Motorista aceitou, mas está terminando outra corrida
-  inTrip,             // Viagem em andamento
+  searching, // Procurando motoristas
+  driversFound, // Motoristas foram encontrados
+  waitingResponse, // Aguardando o motorista escolhido aceitar
+  queued, // Motorista aceitou, mas está terminando outra corrida
+  inTrip, // Viagem em andamento
 }
-
 
 class PassengerRequestManager {
   Timer? _searchTimer;
@@ -56,56 +56,76 @@ class PassengerRequestManager {
 
   /* ─────────────────── Lógica de Busca por Motoristas ─────────────────── */
 
+  // ✅ MÉTODO ATUALIZADO
   Future<void> startSearching({
-    required LatLng origin,
-    required LatLng destination,
-    required String vehicleCategory,
-    int maxDrivers = 3,
-    required DriversCallback onDriversFound,
-    required Function(dynamic err) onError,
-  }) async {
-    _resetCancelFlag();
-    _searchTimer?.cancel();
+  required LatLng origin,
+  required LatLng destination,
+  required String vehicleCategory,
+  int maxDrivers = 3,
+  required DriversCallback onDriversFound,
+  required Function(dynamic err) onError,
+}) async {
+  _resetCancelFlag();
+  _searchTimer?.cancel(); // Cancela qualquer timer anterior por segurança
 
-    Future<void> findDrivers() async {
-      try {
-        final response = await PassengerService.requestTravel(
-          initialLatitude: origin.latitude,
-          initialLongitude: origin.longitude,
-          finalLatitude: destination.latitude,
-          finalLongitude: destination.longitude,
-          maxDistance: 5000,
-          vehicleCategory: vehicleCategory,
-        );
+  // Função interna agora retorna 'true' se encontrar motoristas
+  Future<bool> findDrivers() async {
+    // Se a busca já foi cancelada pelo usuário, não faz a chamada
+    if (_isCancelled) return false;
 
-        if (response is Map<String, dynamic>) {
-          final passengerData = response['passenger'];
-          if (passengerData is Map<String, dynamic> && passengerData['available_drivers'] != null) {
-            final allDrivers = (passengerData['available_drivers'] as List)
-                .cast<Map<String, dynamic>>()
-                .where((d) => d['driver_id'] != null && d['driver_name'] != null)
-                .toList();
+    try {
+      final response = await PassengerService.requestTravel(
+        initialLatitude: origin.latitude,
+        initialLongitude: origin.longitude,
+        finalLatitude: destination.latitude,
+        finalLongitude: destination.longitude,
+        maxDistance: 5000,
+        vehicleCategory: vehicleCategory,
+      );
 
-            if (allDrivers.isNotEmpty) {
-              onDriversFound(allDrivers.take(maxDrivers).toList());
-            }
+      if (response is Map<String, dynamic>) {
+        final passengerData = response['passenger'];
+        if (passengerData is Map<String, dynamic> &&
+            passengerData['available_drivers'] != null) {
+          final allDrivers = (passengerData['available_drivers'] as List)
+              .cast<Map<String, dynamic>>()
+              .where(
+                  (d) => d['driver_id'] != null && d['driver_name'] != null)
+              .toList();
+
+          if (allDrivers.isNotEmpty) {
+            onDriversFound(allDrivers.take(maxDrivers).toList());
+            return true; // Sucesso: motoristas encontrados
           }
         }
-      } catch (e) {
-        onError(e);
       }
+    } catch (e) {
+      onError(e);
     }
+    return false; // Falha: nenhum motorista encontrado ou erro
+  }
 
-    await findDrivers(); // Busca imediata
+  // --- LÓGICA DE CONTROLE DO TIMER (AGORA CORRETA) ---
 
-    _searchTimer = Timer.periodic(const Duration(seconds: 5), (t) async {
+  // 1. Tenta encontrar motoristas uma vez.
+  final bool driversFoundInitially = await findDrivers();
+
+  // 2. SÓ cria o timer se a primeira busca NÃO encontrou ninguém.
+  if (!driversFoundInitially && !_isCancelled) {
+    _searchTimer = Timer.periodic(const Duration(seconds: 5), (timer) async {
       if (_isCancelled) {
-        t.cancel();
+        timer.cancel();
         return;
       }
-      await findDrivers();
+      
+      // 3. O timer continua buscando e, quando encontrar, ele mesmo se cancela.
+      final bool driversFoundInTimer = await findDrivers();
+      if (driversFoundInTimer) {
+        timer.cancel(); // Para o timer assim que encontrar motoristas
+      }
     });
   }
+}
 
   /* ────────────────── Lógica de Confirmação e Polling de Status ────────────────── */
 
@@ -134,8 +154,12 @@ class PassengerRequestManager {
       );
 
       if (response is Map<String, dynamic>) {
-        final errorMsg = (response['error'] ?? response['message'])?.toString().toLowerCase() ?? '';
-        if (errorMsg.contains('402') || errorMsg.contains('saldo insuficiente')) {
+        final errorMsg = (response['error'] ?? response['message'])
+                ?.toString()
+                .toLowerCase() ??
+            '';
+        if (errorMsg.contains('402') ||
+            errorMsg.contains('saldo insuficiente')) {
           onError?.call('Saldo insuficiente para realizar a viagem.');
           return; // Aborta o fluxo
         }
@@ -164,9 +188,13 @@ class PassengerRequestManager {
         return;
       }
 
-      if (_pollingOrigin == null || _pollingDestination == null || _pollingVehicleCategory == null) {
-        print("PassengerRequestManager: Parâmetros de polling ausentes. Cancelando polling.");
-        onStatusChanged(PassengerStatus.searching, {"error": "Polling parameters missing"});
+      if (_pollingOrigin == null ||
+          _pollingDestination == null ||
+          _pollingVehicleCategory == null) {
+        print(
+            "PassengerRequestManager: Parâmetros de polling ausentes. Cancelando polling.");
+        onStatusChanged(
+            PassengerStatus.searching, {"error": "Polling parameters missing"});
         timer.cancel();
         return;
       }
@@ -180,18 +208,22 @@ class PassengerRequestManager {
         vehicleCategory: _pollingVehicleCategory!,
       );
 
-      final Map<String, dynamic>? statusResp = statusRespRaw is Map<String, dynamic> ? statusRespRaw : null;
+      final Map<String, dynamic>? statusResp =
+          statusRespRaw is Map<String, dynamic> ? statusRespRaw : null;
       if (statusResp == null) {
-        onStatusChanged(PassengerStatus.searching, {"error": "Resposta de status inválida"});
+        onStatusChanged(PassengerStatus.searching,
+            {"error": "Resposta de status inválida"});
         return;
       }
 
-      final Map<String, dynamic>? passengerDataNode = statusResp['passenger'] is Map<String, dynamic>
-          ? statusResp['passenger'] as Map<String, dynamic>
-          : null;
+      final Map<String, dynamic>? passengerDataNode =
+          statusResp['passenger'] is Map<String, dynamic>
+              ? statusResp['passenger'] as Map<String, dynamic>
+              : null;
 
       if (passengerDataNode == null) {
-        onStatusChanged(PassengerStatus.searching, {"error": "Nó 'passenger' não encontrado na resposta"});
+        onStatusChanged(PassengerStatus.searching,
+            {"error": "Nó 'passenger' não encontrado na resposta"});
         return;
       }
 

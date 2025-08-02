@@ -36,6 +36,7 @@ class TripPage extends StatefulWidget {
   final String? vehicleCategory;
   final int? travelId;
   final String? driverPhotoUrl;
+  final bool isQueuedInitially; // <<< NOVO PARÂMETRO ADICIONADO
 
   const TripPage({
     Key? key,
@@ -48,6 +49,7 @@ class TripPage extends StatefulWidget {
     this.vehicleCategory,
     this.travelId,
     this.driverPhotoUrl,
+    this.isQueuedInitially = false, // <<< VALOR PADRÃO
   }) : super(key: key);
 
   @override
@@ -94,13 +96,19 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   late final DateTime _openedAt;
   DateTime? _chatExpiresAt;
   
-  // Provedores salvos para uso seguro no dispose
   late PassengerUnreadMessagesProvider _unreadProvider;
   late ChatProvider _chatProvider;
+
+  // <<< NOVO ESTADO PARA CONTROLAR A FILA >>>
+  bool _isQueued = false;
 
   @override
   void initState() {
     super.initState();
+    
+    // Define o estado inicial da fila com base no parâmetro recebido
+    _isQueued = widget.isQueuedInitially;
+
     _loadDriverAvatar();
     _currentDriverLocation = widget.driverLocation;
     _driverLocation = widget.driverLocation;
@@ -123,19 +131,20 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       ),
     );
 
-    _drawFullRoute();
+    // Só desenha a rota se a corrida NÃO estiver na fila inicialmente
+    if (!_isQueued) {
+      _drawFullRoute();
+    }
 
     _travelId = widget.travelId;
     if (_travelId != null) {
       TripChatManager.travelId = _travelId!;
-      // A inicialização dos providers será feita no didChangeDependencies
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Inicializa os providers aqui para garantir que o contexto é válido
     _unreadProvider = Provider.of<PassengerUnreadMessagesProvider>(context, listen: false);
     _chatProvider = Provider.of<ChatProvider>(context, listen: false);
 
@@ -148,18 +157,13 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   @override
   void dispose() {
     debugPrint("[TripPage - Passageiro] dispose() chamado.");
-
-    // ✅ CORREÇÃO: Cancela todos os timers para evitar o erro "setState() called after dispose()"
     _locationTimer?.cancel();
     _rideStatusTimer?.cancel();
     _driverNearTimer?.cancel();
     _driverAnimationController?.dispose();
     _blinkController.dispose();
-
-    // Usa as referências salvas dos providers, que é mais seguro.
     _unreadProvider.userLeftTripPage();
     _chatProvider.dispose();
-
     super.dispose();
   }
 
@@ -197,7 +201,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     _rideStatusTimer?.cancel();
 
     try {
-      final response = await PassengerService.cancelSolicitation(
+      await PassengerService.cancelSolicitation(
         initialLatitude: widget.passengerLocation.latitude,
         initialLongitude: widget.passengerLocation.longitude,
         finalLatitude: widget.passengerDestination.latitude,
@@ -206,18 +210,9 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         travelIsCancelled: true,
         vehicleCategory: widget.vehicleCategory,
       );
-
-      debugPrint("Resposta do cancelamento: $response");
-      
-      if(mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
-          (route) => false,
-        );
-      }
     } catch (e) {
       debugPrint("Exceção ao cancelar a corrida: $e");
+    } finally {
       if(mounted) {
          Navigator.pushAndRemoveUntil(
           context,
@@ -256,6 +251,12 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   }
 
   Future<void> _drawFullRoute() async {
+    // Adiciona a verificação: só desenha a rota se não estiver na fila.
+    if (_isQueued || !mounted) {
+      setState(() => _polylines.clear());
+      return;
+    }
+
     try {
       final routeProvider = context.read<RideProvider>();
       if(!mounted) return;
@@ -273,7 +274,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 polylineId: const PolylineId('driverToPassenger'),
                 points: routeProvider.driverToPassenger,
                 width: 5,
-                color: const Color(0xFF0a488c), // azul
+                color: const Color(0xFF0a488c),
               ),
             );
           });
@@ -290,7 +291,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 polylineId: const PolylineId('passengerToDestination'),
                 points: routeProvider.passengerToDestination,
                 width: 5,
-                color: const Color(0xFF00b0f0), // ciano
+                color: const Color(0xFF00b0f0),
               ),
             );
           });
@@ -309,10 +310,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       );
       if (mounted && passengerPlacemarks.isNotEmpty) {
         final placemark = passengerPlacemarks.first;
-        setState(() {
-          _passengerStreet =
-              "${placemark.street ?? 'Rua desconhecida'}, ${placemark.subThoroughfare ?? ''}";
-        });
+        setState(() => _passengerStreet = "${placemark.street ?? 'Rua desconhecida'}, ${placemark.subThoroughfare ?? ''}");
       }
       final destinationPlacemarks = await placemarkFromCoordinates(
         widget.passengerDestination.latitude,
@@ -320,10 +318,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       );
       if (mounted && destinationPlacemarks.isNotEmpty) {
         final placemark = destinationPlacemarks.first;
-        setState(() {
-          _destinationStreet =
-              "${placemark.street ?? 'Rua desconhecida'}, ${placemark.subThoroughfare ?? ''}";
-        });
+        setState(() => _destinationStreet = "${placemark.street ?? 'Rua desconhecida'}, ${placemark.subThoroughfare ?? ''}");
       }
     } catch (e) {
       debugPrint("[TripPage] Erro ao buscar nomes das ruas: $e");
@@ -341,36 +336,22 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       }
 
       try {
-        // ✅ CORREÇÃO: A verificação de status agora está dentro de um try-catch.
-        // Se houver um erro de rede aqui, ele será capturado e não fará nada,
-        // simplesmente tentará de novo no próximo ciclo do timer.
         final statusResponse = await PassengerService.checkIfPassengerIsOnTravel();
-
         if (!mounted) return;
 
-        // A corrida só termina se a API explicitamente disser que não está em viagem.
         if (statusResponse != null && statusResponse['in_trip'] != true) {
           _locationTimer?.cancel();
           if (mounted) {
             final bool travelFinished = statusResponse['travel_is_finished'] == true;
             if (travelFinished && _travelId != null) {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => ReviewPage(travelId: _travelId!)),
-                (route) => false,
-              );
+              Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => ReviewPage(travelId: _travelId!)), (route) => false);
             } else {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
-                (route) => false,
-              );
+              Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const PassengerHomeScreen()), (route) => false);
             }
           }
           return;
         }
 
-        // Se a corrida ainda está ativa, continua a buscar os detalhes.
         final response = await PassengerService.requestTravel(
           initialLatitude: widget.passengerLocation.latitude,
           initialLongitude: widget.passengerLocation.longitude,
@@ -385,6 +366,17 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         final passenger = response['passenger'];
         if (passenger == null) return;
 
+        // <<< LÓGICA DE ATUALIZAÇÃO DE STATUS 'QUEUED' >>>
+        final bool isNowQueued = passenger['queued'] ?? false;
+        if (_isQueued != isNowQueued) {
+          setState(() {
+            _isQueued = isNowQueued;
+            // Se a corrida saiu da fila, desenha a rota pela primeira vez.
+            if (!isNowQueued) _drawFullRoute();
+          });
+        }
+        // <<< FIM DA LÓGICA >>>
+
         if (mounted) {
           setState(() {
             if (_travelId == null) {
@@ -395,12 +387,9 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 _chatProvider.init(_travelId!);
               }
             }
-            if (passenger['code'] != null) {
-              _passengerCode = passenger['code'].toString();
-            }
-            if (passenger['passenger_was_picked_up'] == true && currentStep < 5) {
-              currentStep = 5;
-            }
+            if (passenger['code'] != null) _passengerCode = passenger['code'].toString();
+            if (passenger['passenger_was_picked_up'] == true && currentStep < 5) currentStep = 5;
+            
             final driver = passenger['driver'];
             if (driver != null) {
               final newLoc = LatLng(driver['latitude'], driver['longitude']);
@@ -418,12 +407,10 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           });
         }
       } catch (e) {
-        // Se o erro for de autenticação, desloga.
         if (e.toString().contains('Token JWT não encontrado')) {
           debugPrint("[TripPage] Fomos deslogados. A parar o polling.");
           _locationTimer?.cancel();
         } else {
-          // Para qualquer outro erro (como falha de rede), apenas imprime o log e tenta de novo.
           debugPrint('[TripPage] Erro de rede durante o polling, tentando novamente em 5s: $e');
         }
       }
@@ -463,16 +450,11 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   }
 
   double calculateDistance(LatLng start, LatLng end) {
-    const double earthRadius = 6371000; // metros
+    const double earthRadius = 6371000;
     final double dLat = (end.latitude - start.latitude) * (pi / 180);
     final double dLon = (end.longitude - start.longitude) * (pi / 180);
-    final double a = sin(dLat / 2) * sin(dLat / 2) +
-        cos(start.latitude * (pi / 180)) *
-            cos(end.latitude * (pi / 180)) *
-            sin(dLon / 2) *
-            sin(dLon / 2);
-    final double c = 2 * atan2(sqrt(a), sqrt(1 - a));
-    return earthRadius * c;
+    final double a = sin(dLat / 2) * sin(dLat / 2) + cos(start.latitude * (pi / 180)) * cos(end.latitude * (pi / 180)) * sin(dLon / 2) * sin(dLon / 2);
+    return earthRadius * (2 * atan2(sqrt(a), sqrt(1 - a)));
   }
 
   Future<void> _updateEstimatedArrivalTime() async {
@@ -480,30 +462,18 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     final provider = Provider.of<EstimatedArrivalProvider>(context, listen: false);
 
     if (currentStep == 4) {
-      await provider.fetchEstimatedArrivalTime(
-        _driverLocation!,
-        widget.passengerLocation,
-      );
+      await provider.fetchEstimatedArrivalTime(_driverLocation!, widget.passengerLocation);
     } else if (currentStep == 5) {
-      await provider.fetchEstimatedArrivalTime(
-        _driverLocation!,
-        widget.passengerDestination,
-      );
+      await provider.fetchEstimatedArrivalTime(_driverLocation!, widget.passengerDestination);
     }
   }
 
   void _startDriverNearCountdown() {
     _driverNearTimer?.cancel();
     if(!mounted) return;
-    setState(() {
-      _countdownSeconds = 120;
-    });
-
+    setState(() => _countdownSeconds = 120);
     _driverNearTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if(!mounted) {
-        t.cancel();
-        return;
-      }
+      if(!mounted) { t.cancel(); return; }
       if (_countdownSeconds > 0) {
         setState(() => _countdownSeconds--);
       } else {
@@ -516,82 +486,50 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   void _resetDriverNearCountdown() {
     _driverNearTimer?.cancel();
     _driverNearTimer = null;
-    if(mounted) {
-      setState(() => _countdownSeconds = 0);
-    }
+    if(mounted) setState(() => _countdownSeconds = 0);
   }
 
   Future<void> _loadDriverAvatar() async {
     final url = widget.driverPhotoUrl;
     if (url == null || url.isEmpty) return;
     final img = await UserPhotoService.fetchAndCacheDriverPhoto(url);
-    if (img != null && mounted) {
-      setState(() => _avatar = img);
-    }
+    if (img != null && mounted) setState(() => _avatar = img);
   }
   
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    
     return WillPopScope(
       onWillPop: () async => false,
-      child: Builder(
-        builder: (BuildContext innerContext) {
-          final size = MediaQuery.of(innerContext).size;
-          return Scaffold(
-            body: Stack(
-              children: [
-                GoogleMap(
-                  initialCameraPosition: CameraPosition(
-                    target: widget.passengerLocation,
-                    zoom: 15,
-                  ),
-                  onMapCreated: (controller) {
-                    _mapController = controller;
-                    if (_driverLocation != null) _updateDriverMarker();
-                  },
-                  onCameraMoveStarted: () {
-                    if(mounted) setState(() => _autoCenter = false);
-                  },
-                  myLocationEnabled: true,
-                  markers: _markers,
-                  circles: _circles,
-                  polylines: _polylines,
-                ),
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: _buildBottomContainer(size),
-                ),
-              ],
+      child: Scaffold(
+        body: Stack(
+          children: [
+            GoogleMap(
+              initialCameraPosition: CameraPosition(target: widget.passengerLocation, zoom: 15),
+              onMapCreated: (controller) {
+                _mapController = controller;
+                if (_driverLocation != null) _updateDriverMarker();
+              },
+              onCameraMoveStarted: () { if(mounted) setState(() => _autoCenter = false); },
+              myLocationEnabled: true,
+              markers: _markers,
+              circles: _circles,
+              polylines: _polylines,
             ),
-          );
-        },
+            Positioned(bottom: 0, left: 0, right: 0, child: _buildBottomContainer(size)),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildBottomContainer(Size size) {
-    final isDriverArriving = (currentStep == 4);
-    final isTripStarted = (currentStep == 5);
-
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: size.width * 0.04,
-        vertical: size.height * 0.02,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: size.width * 0.04, vertical: size.height * 0.02),
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 10,
-            offset: Offset(0, -2),
-          ),
-        ],
+        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, -2))],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -600,142 +538,32 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: List.generate(5, (index) {
-              final Color baseColor =
-                  index < currentStep ? Colors.blue : Colors.grey[300]!;
-              Widget indicator = Container(
-                height: size.height * 0.0065,
-                width: size.width * 0.16,
-                decoration: BoxDecoration(
-                  color: baseColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              );
-              if (index == currentStep - 1) {
-                indicator = FadeTransition(
-                  opacity: _opacityAnimation,
-                  child: indicator,
-                );
-              }
+              final Color baseColor = index < currentStep ? Colors.blue : Colors.grey[300]!;
+              Widget indicator = Container(height: size.height * 0.0065, width: size.width * 0.16, decoration: BoxDecoration(color: baseColor, borderRadius: BorderRadius.circular(2)));
+              if (index == currentStep - 1) indicator = FadeTransition(opacity: _opacityAnimation, child: indicator);
               return indicator;
             }),
           ),
           SizedBox(height: size.height * 0.02),
-          Padding(
-            padding: const EdgeInsets.only(left: 8, right: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isDriverArriving
-                          ? "Espere o motorista chegar"
-                          : isTripStarted
-                              ? "Corrida iniciada"
-                              : "Aguardando motorista",
-                      style: TextStyle(
-                        fontSize: size.width * 0.035,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    if (isDriverArriving || isTripStarted)
-                      Consumer<EstimatedArrivalProvider>(
-                        builder: (context, arrivalProvider, child) {
-                          return Text(
-                            "Chegada: ${arrivalProvider.estimatedTime}",
-                            style: TextStyle(
-                              fontSize: size.width * 0.035,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.blueGrey,
-                            ),
-                          );
-                        },
-                      ),
-                  ],
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      "Syt-Code",
-                      style: TextStyle(
-                        fontSize: size.width * 0.03,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: const Color(0xFF0a488c),
-                          width: 2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        (_passengerCode ?? widget.code ?? "")
-                            .split('')
-                            .join(' '),
-                        style: TextStyle(
-                          fontSize: size.width * 0.05,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF0a488c),
-                          letterSpacing: 2,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          
+          // <<< UI CONDICIONAL ADICIONADA AQUI >>>
+          if (_isQueued)
+            _buildQueuedStatusWidget(size)
+          else
+            _buildNormalStatusWidget(size),
+
           SizedBox(height: size.height * 0.01),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CircleAvatar(
-                radius: size.width * 0.08,
-                backgroundColor: const Color(0xFF0a488c),
-                backgroundImage: _avatar,
-                child: _avatar == null
-                    ? const Icon(Icons.person, color: Colors.white, size: 40)
-                    : null,
-              ),
+              CircleAvatar(radius: size.width * 0.08, backgroundColor: const Color(0xFF0a488c), backgroundImage: _avatar, child: _avatar == null ? const Icon(Icons.person, color: Colors.white, size: 40) : null),
               SizedBox(width: size.width * 0.04),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.driverName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: size.width * 0.045,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      "5.00⭐",
-                      style: TextStyle(
-                        fontSize: size.width * 0.035,
-                        color: Colors.grey,
-                      ),
-                    ),
+                    Text(widget.driverName, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: size.width * 0.045, fontWeight: FontWeight.bold)),
+                    Text("5.00⭐", style: TextStyle(fontSize: size.width * 0.035, color: Colors.grey)),
                   ],
                 ),
               ),
@@ -748,35 +576,90 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.circle, color: Colors.blue, size: 16),
-                    SizedBox(width: size.width * 0.02),
-                    Expanded(
-                      child: Text(
-                        _passengerStreet,
-                        style: TextStyle(fontSize: size.width * 0.035),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
+                Row(children: [const Icon(Icons.circle, color: Colors.blue, size: 16), SizedBox(width: size.width * 0.02), Expanded(child: Text(_passengerStreet, style: TextStyle(fontSize: size.width * 0.035), overflow: TextOverflow.ellipsis))]),
                 SizedBox(height: size.height * 0.01),
-                Row(
-                  children: [
-                    const Icon(Icons.circle, color: Colors.orange, size: 16),
-                    SizedBox(width: size.width * 0.02),
-                    Expanded(
-                      child: Text(
-                        _destinationStreet,
-                        style: TextStyle(fontSize: size.width * 0.035),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
+                Row(children: [const Icon(Icons.circle, color: Colors.orange, size: 16), SizedBox(width: size.width * 0.02), Expanded(child: Text(_destinationStreet, style: TextStyle(fontSize: size.width * 0.035), overflow: TextOverflow.ellipsis))]),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // <<< NOVO WIDGET PARA O ESTADO 'QUEUED' >>>
+  Widget _buildQueuedStatusWidget(Size size) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.blue.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.blue.shade200),
+      ),
+      child: Column(
+        children: [
+          Text(
+            "Seu motorista está a caminho!",
+            style: TextStyle(fontSize: size.width * 0.04, fontWeight: FontWeight.bold, color: Colors.blue.shade800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            "Ele está finalizando uma corrida próxima e logo virá até você.",
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.blueGrey.shade700, fontSize: size.width * 0.035),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // <<< WIDGET EXISTENTE PARA O ESTADO NORMAL >>>
+  Widget _buildNormalStatusWidget(Size size) {
+    final isDriverArriving = (currentStep == 4);
+    final isTripStarted = (currentStep == 5);
+    return Padding(
+      padding: const EdgeInsets.only(left: 8, right: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isDriverArriving ? "Espere o motorista chegar" : isTripStarted ? "Corrida iniciada" : "Aguardando motorista",
+                style: TextStyle(fontSize: size.width * 0.035, fontWeight: FontWeight.bold, color: Colors.grey),
+              ),
+              const SizedBox(height: 4),
+              if (isDriverArriving || isTripStarted)
+                Consumer<EstimatedArrivalProvider>(
+                  builder: (context, arrivalProvider, child) => Text(
+                    "Chegada: ${arrivalProvider.estimatedTime}",
+                    style: TextStyle(fontSize: size.width * 0.035, fontWeight: FontWeight.w500, color: Colors.blueGrey),
+                  ),
+                ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text("Syt-Code", style: TextStyle(fontSize: size.width * 0.03, fontWeight: FontWeight.w500, color: Colors.grey)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFF0a488c), width: 2),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 4, offset: const Offset(0, 2))],
+                ),
+                child: Text(
+                  (_passengerCode ?? widget.code ?? "").split('').join(' '),
+                  style: TextStyle(fontSize: size.width * 0.05, fontWeight: FontWeight.bold, color: const Color(0xFF0a488c), letterSpacing: 2),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -790,28 +673,18 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         backgroundColor: const Color.fromARGB(255, 156, 42, 42),
         label: 'Cancelar Corrida',
         onTap: () async {
-          final ok = await CancelRideDialog.show(
-            context: context,
-            createdAt: _openedAt,
-          );
+          final ok = await CancelRideDialog.show(context: context, createdAt: _openedAt);
           if (ok) _cancelRide();
         },
       );
     }
-    return SpeedDialChild(
-      child: const Icon(Icons.cancel, color: Colors.white),
-      backgroundColor: Colors.grey,
-      label: 'Aguarde $_countdownSeconds s',
-      onTap: null,
-    );
+    return SpeedDialChild(child: const Icon(Icons.cancel, color: Colors.white), backgroundColor: Colors.grey, label: 'Aguarde $_countdownSeconds s', onTap: null);
   }
 
   Widget _buildSpeedDialMenu(Size size) {
     final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
-    final int unreadMessagesForThisTrip = _travelId == null
-        ? 0
-        : unreadProvider.getUnreadCountForTravel(_travelId!);
-    final double responsiveOffset = size.width * 0.01;
+    final int unreadMessagesForThisTrip = _travelId == null ? 0 : unreadProvider.getUnreadCountForTravel(_travelId!);
+    final responsiveOffset = size.width * 0.01;
     
     return Container(
       alignment: Alignment.center,
@@ -824,28 +697,12 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             const Center(child: Icon(Icons.menu)),
             if (unreadMessagesForThisTrip > 0)
               Positioned(
-                top: -responsiveOffset,
-                right: -responsiveOffset,
+                top: -responsiveOffset, right: -responsiveOffset,
                 child: Container(
                   padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
-                  ),
-                  constraints: const BoxConstraints(
-                    minWidth: 18,
-                    minHeight: 18,
-                  ),
-                  child: Text(
-                    '$unreadMessagesForThisTrip',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
+                  decoration: BoxDecoration(color: Colors.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
+                  constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                  child: Text('$unreadMessagesForThisTrip', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
                 ),
               ),
           ],
@@ -861,59 +718,21 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         overlayOpacity: 0.4,
         direction: SpeedDialDirection.up,
         children: [
-          SpeedDialChild(
-            child: const Icon(Icons.info, color: Colors.white),
-            backgroundColor: const Color(0xFF0770B2),
-            label: 'Ver dados do motorista',
-            onTap: () => showDialog(
-              context: context,
-              builder: (_) => AlertDialog(
-                title: const Text('Dados do Motorista'),
-                content: Text(
-                  'Nome: ${widget.driverName}\nID: ${widget.driverId}',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('OK'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SpeedDialChild(
-            child: const Icon(Icons.map, color: Colors.white),
-            backgroundColor: const Color(0xFF00b0f0),
-            label: 'Ver rota',
-            onTap: () => debugPrint('Ver rota clicado'),
-          ),
+          SpeedDialChild(child: const Icon(Icons.info, color: Colors.white), backgroundColor: const Color(0xFF0770B2), label: 'Ver dados do motorista', onTap: () => showDialog(context: context, builder: (_) => AlertDialog(title: const Text('Dados do Motorista'), content: Text('Nome: ${widget.driverName}\nID: ${widget.driverId}'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))]))),
+          SpeedDialChild(child: const Icon(Icons.map, color: Colors.white), backgroundColor: const Color(0xFF00b0f0), label: 'Ver rota', onTap: () => debugPrint('Ver rota clicado')),
           SpeedDialChild(
             child: Stack(
-              fit: StackFit.expand,
               clipBehavior: Clip.none,
               children: [
                 const Center(child: Icon(Icons.chat, color: Colors.white)),
                 if (unreadMessagesForThisTrip > 0)
                   Positioned(
-                    top: -responsiveOffset,
-                    right: -responsiveOffset,
+                    top: -responsiveOffset, right: -responsiveOffset,
                     child: Container(
                       padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        color: Colors.red,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                      constraints:
-                          const BoxConstraints(minWidth: 18, minHeight: 18),
-                      child: Text(
-                        '$unreadMessagesForThisTrip',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold),
-                        textAlign: TextAlign.center,
-                      ),
+                      decoration: BoxDecoration(color: Colors.red, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
+                      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                      child: Text('$unreadMessagesForThisTrip', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
                     ),
                   ),
               ],
@@ -923,33 +742,10 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             onTap: () {
               if (_travelId == null) return;
               _unreadProvider.chatSheetOpenedForTrip(_travelId!);
-              showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (_) => DraggableScrollableSheet(
-                  controller: dragCtrl,
-                  initialChildSize: 0.75,
-                  minChildSize: 0.75,
-                  maxChildSize: 0.95,
-                  expand: false,
-                  builder: (_, scrollCtrl) => ChatBottomSheet(
-                    scrollController: scrollCtrl,
-                    travelId: _travelId!,
-                    dragController: dragCtrl,
-                  ),
-                ),
-              ).whenComplete(() {
-                _unreadProvider.chatSheetClosed();
-              });
+              showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (_) => DraggableScrollableSheet(controller: dragCtrl, initialChildSize: 0.75, minChildSize: 0.75, maxChildSize: 0.95, expand: false, builder: (_, scrollCtrl) => ChatBottomSheet(scrollController: scrollCtrl, travelId: _travelId!, dragController: dragCtrl))).whenComplete(() => _unreadProvider.chatSheetClosed());
             },
           ),
-          SpeedDialChild(
-            child: const Icon(Icons.support_agent, color: Colors.white),
-            backgroundColor: const Color(0xFF4dd0e1),
-            label: 'Emergência',
-            onTap: () => debugPrint('Emergência acionada'),
-          ),
+          SpeedDialChild(child: const Icon(Icons.support_agent, color: Colors.white), backgroundColor: const Color(0xFF4dd0e1), label: 'Emergência', onTap: () => debugPrint('Emergência acionada')),
           if (currentStep == 4) _buildCancelButton(),
         ],
       ),
