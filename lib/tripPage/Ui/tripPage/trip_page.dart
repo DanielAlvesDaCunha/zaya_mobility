@@ -36,7 +36,7 @@ class TripPage extends StatefulWidget {
   final String? vehicleCategory;
   final int? travelId;
   final String? driverPhotoUrl;
-  final bool isQueuedInitially; // <<< NOVO PARÂMETRO ADICIONADO
+  final bool isQueuedInitially;
 
   const TripPage({
     Key? key,
@@ -49,7 +49,7 @@ class TripPage extends StatefulWidget {
     this.vehicleCategory,
     this.travelId,
     this.driverPhotoUrl,
-    this.isQueuedInitially = false, // <<< VALOR PADRÃO
+    this.isQueuedInitially = false,
   }) : super(key: key);
 
   @override
@@ -57,7 +57,7 @@ class TripPage extends StatefulWidget {
 }
 
 class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
-  String _estimatedArrivalTime = "Calculando...";
+  String _estimatedArrivalTime = "A calcular...";
 
   late LatLng _currentDriverLocation;
   LatLng? _driverLocation;
@@ -68,8 +68,8 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   BitmapDescriptor? _carIcon;
   GoogleMapController? _mapController;
 
-  String _passengerStreet = "Carregando...";
-  String _destinationStreet = "Carregando...";
+  String _passengerStreet = "A carregar...";
+  String _destinationStreet = "A carregar...";
   final dragCtrl = DraggableScrollableController();
 
   Timer? _locationTimer;
@@ -99,14 +99,12 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   late PassengerUnreadMessagesProvider _unreadProvider;
   late ChatProvider _chatProvider;
 
-  // <<< NOVO ESTADO PARA CONTROLAR A FILA >>>
   bool _isQueued = false;
 
   @override
   void initState() {
     super.initState();
     
-    // Define o estado inicial da fila com base no parâmetro recebido
     _isQueued = widget.isQueuedInitially;
 
     _loadDriverAvatar();
@@ -131,7 +129,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       ),
     );
 
-    // Só desenha a rota se a corrida NÃO estiver na fila inicialmente
     if (!_isQueued) {
       _drawFullRoute();
     }
@@ -251,7 +248,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   }
 
   Future<void> _drawFullRoute() async {
-    // Adiciona a verificação: só desenha a rota se não estiver na fila.
     if (_isQueued || !mounted) {
       setState(() => _polylines.clear());
       return;
@@ -339,15 +335,13 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         final statusResponse = await PassengerService.checkIfPassengerIsOnTravel();
         if (!mounted) return;
 
-        if (statusResponse != null && statusResponse['in_trip'] != true) {
+        if (statusResponse['in_trip'] != true) {
           _locationTimer?.cancel();
-          if (mounted) {
-            final bool travelFinished = statusResponse['travel_is_finished'] == true;
-            if (travelFinished && _travelId != null) {
-              Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => ReviewPage(travelId: _travelId!)), (route) => false);
-            } else {
-              Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const PassengerHomeScreen()), (route) => false);
-            }
+          final bool travelFinished = statusResponse['travel_is_finished'] == true;
+          if (travelFinished && _travelId != null) {
+            Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => ReviewPage(travelId: _travelId!)), (route) => false);
+          } else {
+            Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const PassengerHomeScreen()), (route) => false);
           }
           return;
         }
@@ -363,36 +357,39 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         
         if (!mounted) return;
 
-        final passenger = response['passenger'];
-        if (passenger == null) return;
+        final passengerData = response['passenger'] ?? response['driver_status']?['passenger'];
+        final driverData = response['driver_status'] ?? passengerData?['driver'];
 
-        // <<< LÓGICA DE ATUALIZAÇÃO DE STATUS 'QUEUED' >>>
-        final bool isNowQueued = passenger['queued'] ?? false;
+        if (passengerData == null) return;
+
+        final bool isNowQueued = passengerData['queued'] ?? false;
         if (_isQueued != isNowQueued) {
           setState(() {
             _isQueued = isNowQueued;
-            // Se a corrida saiu da fila, desenha a rota pela primeira vez.
             if (!isNowQueued) _drawFullRoute();
           });
         }
-        // <<< FIM DA LÓGICA >>>
 
         if (mounted) {
           setState(() {
             if (_travelId == null) {
-              final idFromPassenger = passenger['travel_id'] ?? response['travel_id'];
-              if (idFromPassenger != null) {
-                _travelId = idFromPassenger as int;
+              final idFromResponse = passengerData['travel_id'] ?? response['travel_id'];
+              if (idFromResponse != null) {
+                _travelId = idFromResponse as int;
                 TripChatManager.travelId = _travelId!;
                 _chatProvider.init(_travelId!);
               }
             }
-            if (passenger['code'] != null) _passengerCode = passenger['code'].toString();
-            if (passenger['passenger_was_picked_up'] == true && currentStep < 5) currentStep = 5;
+            if (passengerData['code'] != null) {
+              _passengerCode = passengerData['code'].toString();
+            }
+
+            if (passengerData['passenger_was_picked_up'] == true && currentStep < 5) {
+              currentStep = 5;
+            }
             
-            final driver = passenger['driver'];
-            if (driver != null) {
-              final newLoc = LatLng(driver['latitude'], driver['longitude']);
+            if (driverData != null) {
+              final newLoc = LatLng(driverData['latitude'], driverData['longitude']);
               if (_driverLocation == null || _hasDriverMovedByDistance(_driverLocation!, newLoc)) {
                 _driverLocation = newLoc;
                 _updateDriverMarker();
@@ -411,7 +408,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           debugPrint("[TripPage] Fomos deslogados. A parar o polling.");
           _locationTimer?.cancel();
         } else {
-          debugPrint('[TripPage] Erro de rede durante o polling, tentando novamente em 5s: $e');
+          debugPrint('[TripPage] Erro de rede durante o polling, a tentar novamente em 5s: $e');
         }
       }
     });
@@ -546,7 +543,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           ),
           SizedBox(height: size.height * 0.02),
           
-          // <<< UI CONDICIONAL ADICIONADA AQUI >>>
           if (_isQueued)
             _buildQueuedStatusWidget(size)
           else
@@ -587,7 +583,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     );
   }
 
-  // <<< NOVO WIDGET PARA O ESTADO 'QUEUED' >>>
   Widget _buildQueuedStatusWidget(Size size) {
     return Container(
       width: double.infinity,
@@ -601,21 +596,33 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
       child: Column(
         children: [
           Text(
-            "Seu motorista está a caminho!",
+            "O seu motorista está a caminho!",
             style: TextStyle(fontSize: size.width * 0.04, fontWeight: FontWeight.bold, color: Colors.blue.shade800),
           ),
           const SizedBox(height: 4),
           Text(
-            "Ele está finalizando uma corrida próxima e logo virá até você.",
+            "Ele está a finalizar uma corrida próxima.",
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.blueGrey.shade700, fontSize: size.width * 0.035),
+          ),
+          const SizedBox(height: 8),
+          Consumer<EstimatedArrivalProvider>(
+            builder: (context, arrivalProvider, child) {
+              return Text(
+                "Chegada prevista: ${arrivalProvider.estimatedTime}",
+                style: TextStyle(
+                  color: Colors.blueGrey.shade900,
+                  fontSize: size.width * 0.038,
+                  fontWeight: FontWeight.bold,
+                ),
+              );
+            },
           ),
         ],
       ),
     );
   }
 
-  // <<< WIDGET EXISTENTE PARA O ESTADO NORMAL >>>
   Widget _buildNormalStatusWidget(Size size) {
     final isDriverArriving = (currentStep == 4);
     final isTripStarted = (currentStep == 5);
@@ -629,7 +636,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                isDriverArriving ? "Espere o motorista chegar" : isTripStarted ? "Corrida iniciada" : "Aguardando motorista",
+                isDriverArriving ? "Aguarde o motorista chegar" : isTripStarted ? "Corrida iniciada" : "A aguardar motorista",
                 style: TextStyle(fontSize: size.width * 0.035, fontWeight: FontWeight.bold, color: Colors.grey),
               ),
               const SizedBox(height: 4),

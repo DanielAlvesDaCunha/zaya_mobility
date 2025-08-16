@@ -294,44 +294,48 @@ class _RideRequestPageState extends State<RideRequestPage>
   }
 
   // --- CORREÇÃO APLICADA AQUI ---
-  void _navigateToTripPage(Map<String, dynamic> response) {
-    final passengerData = response['passenger'];
-    final driverData = response['passenger']?['driver'] ?? response['driver'];
-    final photoUrl = driverData['driver_photo'];
+  // Dentro da classe _RideRequestPageState
 
-    if (passengerData == null || driverData == null) {
-      debugPrint("[RideRequestPage] ERRO: Dados insuficientes para navegar para a TripPage.");
-      return;
-    }
+void _navigateToTripPage(Map<String, dynamic> response) {
+  // Extrai os dados de forma segura, considerando as diferentes respostas da API
+  final passengerData = response['passenger'] ?? response['driver_status']?['passenger'];
+  final driverData = passengerData?['driver'] ?? response['driver_status'];
 
-    Provider.of<PayForTravelProvider>(context, listen: false).resetState();
-
-    final driverLocation = LatLng(driverData['latitude'], driverData['longitude']);
-    final passengerLocation = LatLng(passengerData['initial_latitude'], passengerData['initial_longitude']);
-    final passengerDestination = LatLng(passengerData['final_latitude'], passengerData['final_longitude']);
-    
-    // 1. Extrai o status 'queued' e o 'travel_id' da resposta do backend.
-    final bool isQueued = passengerData['queued'] ?? false;
-    final int? travelId = passengerData['travel_id'] as int?;
-
-    navigatorKey.currentState?.pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (context) => TripPage(
-          driverLocation: driverLocation,
-          passengerLocation: passengerLocation,
-          passengerDestination: passengerDestination,
-          driverName: driverData['name'] ?? 'Motorista Desconhecido',
-          driverId: driverData['id'] ?? -1,
-          vehicleCategory: widget.selectedCar,
-          driverPhotoUrl: photoUrl,
-          travelId: travelId, // Passa o travelId
-          isQueuedInitially: isQueued, // 2. Passa o status da fila para a TripPage
-        ),
-      ),
-      (route) => false,
-    );
+  if (passengerData == null || driverData == null) {
+    debugPrint("[RideRequestPage] ERRO: Dados insuficientes para navegar para a TripPage.");
+    return;
   }
 
+  final photoUrl = driverData['driver_photo'];
+  Provider.of<PayForTravelProvider>(context, listen: false).resetState();
+
+  final driverLocation = LatLng(driverData['latitude'], driverData['longitude']);
+  final passengerLocation = LatLng(passengerData['initial_latitude'], passengerData['initial_longitude']);
+  final passengerDestination = LatLng(passengerData['final_latitude'], passengerData['final_longitude']);
+  
+  // <<< LÓGICA PRINCIPAL AQUI >>>
+  // Extrai o status da fila para passá-lo para a próxima página
+  final bool isQueued = passengerData['queued'] ?? false;
+  final int? travelId = (passengerData['travel_id'] as num?)?.toInt();
+
+  navigatorKey.currentState?.pushAndRemoveUntil(
+    MaterialPageRoute(
+      builder: (context) => TripPage(
+        driverLocation: driverLocation,
+        passengerLocation: passengerLocation,
+        passengerDestination: passengerDestination,
+        driverName: driverData['driver_name'] ?? driverData['name'] ?? 'Motorista Desconhecido',
+        driverId: (driverData['driver_id'] as num?)?.toInt() ?? (driverData['id'] as num?)?.toInt() ?? -1,
+        vehicleCategory: widget.selectedCar,
+        driverPhotoUrl: photoUrl,
+        travelId: travelId,
+        // Passa o estado da fila para a TripPage
+        isQueuedInitially: isQueued,
+      ),
+    ),
+    (route) => false,
+  );
+}
   Future<void> _handleNoBalance() async {
     setState(() {
       isRequestingRide = false;

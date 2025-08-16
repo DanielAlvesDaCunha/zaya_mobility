@@ -235,7 +235,7 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
     return "Endereço não encontrado";
   }
 
-  Future<void> _sendPassengerRequest() async {
+ Future<void> _sendPassengerRequest() async {
     debugPrint("[PassengerHomeScreen] _sendPassengerRequest() chamado.");
     if (_currentPosition == null) {
       debugPrint(
@@ -247,7 +247,7 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
       debugPrint(
           "[PassengerHomeScreen] Enviando localização atual para a API: $_currentPosition");
 
-      // Chama o helper que já envia 'SytComf' como vehicle_category
+      // Chama o serviço para verificar o status da corrida
       final response = await PassengerService.requestTravelComfort(
         initialLatitude: _currentPosition.latitude,
         initialLongitude: _currentPosition.longitude,
@@ -258,7 +258,6 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
 
       debugPrint("[PassengerHomeScreen] Resposta da API: $response");
 
-      // Verifica se há erro
       if (response.containsKey('error')) {
         final errorMessage = response['error'].toString();
         debugPrint(
@@ -269,29 +268,39 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
         return;
       }
 
-      // Se o passageiro já estiver em uma corrida ativa, vai para a TripPage
-      if (response['passenger'] != null &&
-          response['passenger']['in_trip'] == true) {
-        final p = response['passenger'];
+      // --- CORREÇÃO APLICADA AQUI ---
+      // A API agora pode retornar a estrutura 'driver_status' quando uma corrida está ativa.
+      // Esta lógica extrai os dados de qualquer uma das estruturas.
+      final driverStatus = response['driver_status'];
+      final passengerData = driverStatus?['passenger'] ?? response['passenger'];
+
+      // Verifica se o passageiro está em viagem (in_trip: true)
+      if (passengerData != null && passengerData['in_trip'] == true && driverStatus != null) {
+        debugPrint("[PassengerHomeScreen] Passageiro está em uma corrida. Navegando para a TripPage.");
+        
+        // Navega para a tela da corrida com todos os dados necessários
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => TripPage(
               passengerLocation: LatLng(
-                p['initial_latitude'],
-                p['initial_longitude'],
+                passengerData['initial_latitude'],
+                passengerData['initial_longitude'],
               ),
               passengerDestination: LatLng(
-                p['final_latitude'],
-                p['final_longitude'],
+                passengerData['final_latitude'],
+                passengerData['final_longitude'],
               ),
               driverLocation: LatLng(
-                p['driver']['latitude'],
-                p['driver']['longitude'],
+                driverStatus['latitude'],
+                driverStatus['longitude'],
               ),
-              driverName: p['driver']['name'],
-              driverId: p['driver']['id'],
-              vehicleCategory: 'SytComf', // já embutido no helper
+              driverName: driverStatus['driver_name'],
+              driverId: driverStatus['driver_id'],
+              vehicleCategory: 'SytComf', // Categoria da corrida, pode ser dinâmica se necessário
+              driverPhotoUrl: driverStatus['driver_photo'], // URL da foto do motorista
+              travelId: passengerData['travel_id'], // ID da viagem
+              isQueuedInitially: passengerData['queued'] ?? false, // Status da fila
             ),
           ),
         );
@@ -300,10 +309,10 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
       }
     } catch (e) {
       debugPrint("[PassengerHomeScreen] Erro na solicitação: $e");
-    _onNotAPassengerError();
-
+      _onNotAPassengerError();
     }
   }
+
 
   void _onMapTap(LatLng position) async {
     debugPrint(

@@ -166,16 +166,13 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
         if (!mounted) return;
         switch (status) {
           case PassengerStatus.waitingResponse:
-            // Continua aguardando, nenhuma ação necessária.
+            // Continua a aguardar, nenhuma ação necessária.
             break;
 
-          // --- MUDANÇA APLICADA AQUI ---
           // Tanto 'queued' quanto 'inTrip' significam que o motorista aceitou.
-          // A tela principal (RideRequestPage) vai diferenciar a mensagem a ser mostrada.
           case PassengerStatus.queued:
           case PassengerStatus.inTrip:
             _refusalDisplayTimer?.cancel();
-            // Notifica a tela pai que a viagem foi aceita para que ela feche o sheet e mude de estado.
             widget.onTripAccepted(resp);
             break;
             
@@ -215,7 +212,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
             }
             break;
           case PassengerStatus.driversFound:
-            // Não faz nada, pois já está na tela de motoristas encontrados.
+            // Não faz nada, pois já está no ecrã de motoristas encontrados.
             break;
         }
       },
@@ -272,7 +269,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               children: <Widget>[
                 const CircularProgressIndicator(),
                 const SizedBox(height: 16),
-                Text("Procurando motoristas próximos...", textAlign: TextAlign.center, style: TextStyle(fontSize: 16.0, color: Colors.grey.shade700)),
+                Text("A procurar motoristas próximos...", textAlign: TextAlign.center, style: TextStyle(fontSize: 16.0, color: Colors.grey.shade700)),
               ],
             ),
           );
@@ -294,6 +291,9 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               final dist = distanceValue / 1000;
               final bool isThisDriverSelectedForLoading = _currentlySelectedDriverId == driverId && _isChoosing;
               final bool isThisDriverDisplayingRefusal = _driverDisplayingRefusalStateId == driverId;
+              
+              // --- NOVA VARIÁVEL PARA VERIFICAR SE O MOTORISTA ESTÁ NOUTRA CORRIDA ---
+              final bool isOnAnotherTrip = d['is_on_another_trip'] ?? false;
 
               Widget trailingWidget;
               if (isThisDriverSelectedForLoading) {
@@ -301,7 +301,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)),
                     SizedBox(height: 4),
-                    Text("Aguardando...", style: TextStyle(fontSize: 10)),
+                    Text("A aguardar...", style: TextStyle(fontSize: 10)),
                   ]),
                 );
               } else if (isThisDriverDisplayingRefusal) {
@@ -322,15 +322,16 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                 leading: FutureBuilder<ImageProvider?>(
                   future: UserPhotoService.getUserPhotoProviderByUrl(d['driver_photo']),
                   builder: (context, snapshot) {
-                    final driverPhoto = snapshot.data;
-                    return CircleAvatar(
-                      backgroundColor: Colors.transparent,
-                      child: CircleAvatar(
-                        backgroundColor: Colors.blueGrey,
+                    if (snapshot.connectionState == ConnectionState.done && !snapshot.hasError && snapshot.data != null) {
+                      return CircleAvatar(
                         radius: size.width * 0.12,
-                        backgroundImage: driverPhoto,
-                        child: driverPhoto == null ? Icon(Icons.person, size: size.width * 0.12, color: Colors.white) : null,
-                      )
+                        backgroundImage: snapshot.data,
+                      );
+                    }
+                    return CircleAvatar(
+                      radius: size.width * 0.12,
+                      backgroundColor: Colors.blueGrey,
+                      child: Icon(Icons.person, size: size.width * 0.12, color: Colors.white),
                     );
                   },
                 ),
@@ -341,6 +342,20 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                     Text('Distância: ${dist.toStringAsFixed(1)} km'),
                     Text('Preço: € ${travelPriceValue.toStringAsFixed(2)}'),
                     Text('Veículo: ${d['vehicle']?['license_plate'] ?? 'N/A'} — ${d['vehicle']?['model'] ?? ''} (${d['vehicle']?['color'] ?? ''})'),
+                    
+                    // --- MENSAGEM CONDICIONAL PARA MOTORISTA OCUPADO ---
+                    if (isOnAnotherTrip)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4.0),
+                        child: Text(
+                          'Motorista a finalizar uma viagem. Entrará na fila.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.blue.shade800,
+                            fontWeight: FontWeight.bold
+                          ),
+                        ),
+                      ),
                   ]
                 ),
                 trailing: SizedBox(width: size.width * .3, height: size.height * .06, child: Center(child: trailingWidget)),
