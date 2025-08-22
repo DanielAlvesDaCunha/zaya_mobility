@@ -17,6 +17,7 @@ class MotoristasProximosSheet extends StatefulWidget {
     required this.logic,
     required this.prm,
     required this.selectedCar,
+    required this.passengerName, // <-- MUDANÇA: de Id para Name
     required this.onTripAccepted,
     required this.onDriverRefused,
     required this.onDisconnectRide,
@@ -26,6 +27,7 @@ class MotoristasProximosSheet extends StatefulWidget {
   final RideRequestLogic logic;
   final PassengerRequestManager prm;
   final String selectedCar;
+  final String passengerName; // <-- MUDANÇA: de int para String
   final TripAcceptedCallback onTripAccepted;
   final DriverRefusedCallback onDriverRefused;
   final Future<void> Function() onDisconnectRide;
@@ -40,6 +42,7 @@ class MotoristasProximosSheet extends StatefulWidget {
     required RideRequestLogic logic,
     required PassengerRequestManager prm,
     required String selectedCar,
+    required String passengerName, // <-- MUDANÇA: de Id para Name
     required TripAcceptedCallback onTripAccepted,
     required DriverRefusedCallback onDriverRefused,
     required Future<void> Function() onDisconnectRide,
@@ -62,6 +65,7 @@ class MotoristasProximosSheet extends StatefulWidget {
         logic: logic,
         prm: prm,
         selectedCar: selectedCar,
+        passengerName: passengerName, // <-- MUDANÇA: de Id para Name
         onTripAccepted: onTripAccepted,
         onDriverRefused: onDriverRefused,
         onDisconnectRide: onDisconnectRide,
@@ -82,6 +86,7 @@ class MotoristasProximosSheet extends StatefulWidget {
 }
 
 class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
+  // ... (código do State sem alterações até ao _handleSelect)
   bool _isChoosing = false;
   int? _currentlySelectedDriverId;
   List<Map<String, dynamic>> _allDriversMasterList = [];
@@ -137,6 +142,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     });
   }
 
+
   Future<void> _handleSelect(int driverId) async {
     if (_isChoosing || _driverDisplayingRefusalStateId != null) return;
     _refusalDisplayTimer?.cancel();
@@ -159,6 +165,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
 
     widget.prm.confirmDriver(
       driverId: driverId,
+      passengerName: widget.passengerName, // <-- MUDANÇA: Usando o Nome do widget
       origin: origin,
       destination: destination,
       vehicleCategory: widget.selectedCar,
@@ -166,20 +173,15 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
         if (!mounted) return;
         switch (status) {
           case PassengerStatus.waitingResponse:
-            // Continua a aguardar, nenhuma ação necessária.
             break;
-
-          // Tanto 'queued' quanto 'inTrip' significam que o motorista aceitou.
           case PassengerStatus.queued:
           case PassengerStatus.inTrip:
             _refusalDisplayTimer?.cancel();
             widget.onTripAccepted(resp);
             break;
-            
           case PassengerStatus.searching:
             final int? refusedDriverIdFromSelection = _currentlySelectedDriverId;
             _refusalDisplayTimer?.cancel();
-
             setState(() {
               _isChoosing = false;
               _currentlySelectedDriverId = null;
@@ -187,7 +189,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                 _driverDisplayingRefusalStateId = refusedDriverIdFromSelection;
               }
             });
-
             if (refusedDriverIdFromSelection != null) {
               _refusalDisplayTimer = Timer(const Duration(seconds: 1), () {
                 if (!mounted) return;
@@ -199,7 +200,8 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                   needsToBlock = true;
                 }
                 if (needsToBlock) {
-                  _blockDriverTemporarily(refusedDriverIdFromSelection, duration: const Duration(seconds: 20));
+                  _blockDriverTemporarily(refusedDriverIdFromSelection,
+                      duration: const Duration(seconds: 20));
                 }
                 if (_visibleDrivers.isEmpty) {
                   widget.onDriverRefused();
@@ -212,14 +214,14 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
             }
             break;
           case PassengerStatus.driversFound:
-            // Não faz nada, pois já está no ecrã de motoristas encontrados.
             break;
         }
       },
       onError: (error) async {
         if (!mounted) return;
         _refusalDisplayTimer?.cancel();
-        print("Erro ao confirmar motorista (ID: $_currentlySelectedDriverId): $error");
+        print(
+            "Erro ao confirmar motorista (ID: $_currentlySelectedDriverId): $error");
         setState(() {
           _isChoosing = false;
           _currentlySelectedDriverId = null;
@@ -234,6 +236,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     );
   }
 
+  // ... (resto do código do State sem alterações)
   bool _isSaldoPopupOpen = false;
   Future<void> _showSaldoPopup(BuildContext ctx) async {
     if (_isSaldoPopupOpen || !mounted) return;
@@ -292,7 +295,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               final bool isThisDriverSelectedForLoading = _currentlySelectedDriverId == driverId && _isChoosing;
               final bool isThisDriverDisplayingRefusal = _driverDisplayingRefusalStateId == driverId;
               
-              // --- NOVA VARIÁVEL PARA VERIFICAR SE O MOTORISTA ESTÁ NOUTRA CORRIDA ---
               final bool isOnAnotherTrip = d['is_on_another_trip'] ?? false;
 
               Widget trailingWidget;
@@ -343,7 +345,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                     Text('Preço: € ${travelPriceValue.toStringAsFixed(2)}'),
                     Text('Veículo: ${d['vehicle']?['license_plate'] ?? 'N/A'} — ${d['vehicle']?['model'] ?? ''} (${d['vehicle']?['color'] ?? ''})'),
                     
-                    // --- MENSAGEM CONDICIONAL PARA MOTORISTA OCUPADO ---
                     if (isOnAnotherTrip)
                       Padding(
                         padding: const EdgeInsets.only(top: 4.0),

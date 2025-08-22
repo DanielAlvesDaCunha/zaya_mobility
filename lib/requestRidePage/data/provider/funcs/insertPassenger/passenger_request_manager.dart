@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:syt/passengerHomeScreen/data/service/PassengerService.dart';
@@ -34,6 +35,7 @@ class PassengerRequestManager {
   LatLng? _pollingOrigin;
   LatLng? _pollingDestination;
   String? _pollingVehicleCategory;
+  String? _pollingPassengerName; // <-- MUDANÇA: Usando Nome
 
   /* ───────────────────────────── Helpers ───────────────────────────── */
 
@@ -71,6 +73,8 @@ class PassengerRequestManager {
     Future<bool> findDrivers() async {
       if (_isCancelled) return false;
 
+      debugPrint("[PassengerRequestManager] Chamando findDrivers()..."); // <-- DEBUG ADICIONADO
+
       try {
         final response = await PassengerService.requestTravel(
           initialLatitude: origin.latitude,
@@ -81,6 +85,8 @@ class PassengerRequestManager {
           vehicleCategory: vehicleCategory,
         );
 
+        debugPrint("[PassengerRequestManager] Resposta do backend (findDrivers): $response"); // <-- DEBUG ADICIONADO
+
         if (response['passenger']?['available_drivers'] != null) {
           final allDrivers =
               (response['passenger']['available_drivers'] as List)
@@ -88,14 +94,19 @@ class PassengerRequestManager {
                   .where((d) => d['driver_id'] != null && d['driver_name'] != null)
                   .toList();
 
+          debugPrint("[PassengerRequestManager] Motoristas encontrados: ${allDrivers.length}"); // <-- DEBUG ADICIONADO
+
           if (allDrivers.isNotEmpty) {
             onDriversFound(allDrivers.take(maxDrivers).toList());
             return true;
           }
         }
       } catch (e) {
+        debugPrint("[PassengerRequestManager] ERRO em findDrivers: $e"); // <-- DEBUG ADICIONADO
         onError(e);
       }
+      
+      debugPrint("[PassengerRequestManager] findDrivers a retornar 'false'."); // <-- DEBUG ADICIONADO
       return false;
     }
 
@@ -114,6 +125,7 @@ class PassengerRequestManager {
 
   Future<void> confirmDriver({
     required int driverId,
+    required String passengerName, 
     required LatLng origin,
     required LatLng destination,
     required String vehicleCategory,
@@ -124,6 +136,7 @@ class PassengerRequestManager {
       _pollingOrigin = origin;
       _pollingDestination = destination;
       _pollingVehicleCategory = vehicleCategory;
+      _pollingPassengerName = passengerName;
 
       final response = await PassengerService.acceptTrip(
         chosenDriverId: driverId,
@@ -159,14 +172,11 @@ class PassengerRequestManager {
     _statusTimer?.cancel();
 
     _statusTimer = Timer.periodic(pollingInterval, (timer) async {
-      if (_isCancelled) {
-        timer.cancel();
-        return;
-      }
-
-      if (_pollingOrigin == null ||
+      if (_isCancelled ||
+          _pollingOrigin == null ||
           _pollingDestination == null ||
-          _pollingVehicleCategory == null) {
+          _pollingVehicleCategory == null ||
+          _pollingPassengerName == null) {
         timer.cancel();
         return;
       }
@@ -182,46 +192,38 @@ class PassengerRequestManager {
         );
 
         final driverStatus = response['driver_status'];
-        final passengerInfo = response['passenger'] ?? driverStatus?['passenger'];
+        Map<String, dynamic>? myPassengerInfo;
 
-        if (passengerInfo != null) {
-          // --- LÓGICA DE STATUS CORRIGIDA ---
+        if (driverStatus != null) {
+          if (driverStatus['passenger'] != null &&
+              driverStatus['passenger']['name'] == _pollingPassengerName) {
+            myPassengerInfo = driverStatus['passenger'];
+          } else if (driverStatus['current_passenger'] != null &&
+              driverStatus['current_passenger']['name'] == _pollingPassengerName) {
+            myPassengerInfo = driverStatus['current_passenger'];
+          }
+        } else if (response['passenger'] != null && 
+                   response['passenger']['name'] == _pollingPassengerName) {
+          myPassengerInfo = response['passenger'];
+        }
 
-          // 1. Corrida ativa (estado final)
-          if (passengerInfo['in_trip'] == true) {
+        if (myPassengerInfo != null) {
+          if (myPassengerInfo['in_trip'] == true) {
             timer.cancel();
             onStatusChanged(PassengerStatus.inTrip, response);
             return;
           }
 
-          // 2. Corrida em fila (motorista aceitou, mas está noutra viagem)
-          final bool isQueued = (passengerInfo['queued'] == true) ||
-                                (driverStatus != null &&
-                                 driverStatus['in_trip'] == true &&
-                                 passengerInfo['in_trip'] == false);
-
-          if (isQueued) {
+          if (myPassengerInfo['queued'] == true) {
             onStatusChanged(PassengerStatus.queued, response);
-            return; // Continua no polling, mas notifica a UI que está em fila
-          }
-
-          // 3. Aguardando a primeira aceitação do motorista
-          if (passengerInfo['waiting_driver_response'] == true) {
-            onStatusChanged(PassengerStatus.waitingResponse, response);
             return;
           }
 
-          // 4. Se o motorista aceitou mas ainda não está em viagem (e não está em fila), mantém o estado de espera
-          if (response['passenger']?['available_drivers'] == null) {
+          if (myPassengerInfo['waiting_driver_response'] == true) {
             onStatusChanged(PassengerStatus.waitingResponse, response);
-          } else {
-            // 5. Se a API volta a enviar a lista de motoristas, o anterior recusou
-            timer.cancel();
-            onStatusChanged(PassengerStatus.searching, response);
-            _onDriverRefused?.call();
+            return;
           }
         } else if (response['passenger']?['available_drivers'] != null) {
-          // Fallback: se não há info do passageiro mas há motoristas, volta à busca
           timer.cancel();
           onStatusChanged(PassengerStatus.searching, response);
           _onDriverRefused?.call();

@@ -19,39 +19,38 @@ class _EnterScreenState extends State<EnterScreen> {
   }
 
   Future<void> _initializeAppAndNavigate() async {
-    try {
-      // Executa as tarefas de inicialização e a verificação do token em paralelo.
-      final results = await Future.wait([
-        TokenService.getToken(), // ✅ USA O MÉTODO INTELIGENTE
-        Permission.notification.request(),
-        Future.delayed(const Duration(seconds: 2)), // Garante um tempo mínimo de splash
-      ]);
+  try {
+    // Apenas aguarda o token e o atraso mínimo.
+    final results = await Future.wait([
+      TokenService.getToken(),
+      Future.delayed(const Duration(seconds: 2)),
+    ]);
 
-      // Pega o resultado da verificação do token
-      final token = results[0] as String?;
+    final token = results[0] as String?;
 
-      if (!mounted) return;
+    // ✅ Move a permissão para fora do Future.wait para evitar travamento.
+    // Isso é executado em segundo plano e não bloqueia a navegação.
+    Permission.notification.request();
 
-      // Navega para a tela certa com base no resultado do token
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => (token != null)
-              ? const PassengerHomeScreen()
-              : const LoginPassenger(),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      debugPrint("Erro ao inicializar o app: $e");
-      // Em caso de erro, sempre vai para a tela de login por segurança
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const LoginPassenger()),
-      );
-    }
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => (token != null)
+            ? const PassengerHomeScreen()
+            : const LoginPassenger(),
+      ),
+    );
+  } catch (e) {
+    if (!mounted) return;
+    debugPrint("Erro ao inicializar o app: $e");
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginPassenger()),
+    );
   }
-
+}
   @override
   Widget build(BuildContext context) {
     return Scaffold(

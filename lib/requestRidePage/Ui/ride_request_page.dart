@@ -18,6 +18,7 @@ import 'package:syt/requestRidePage/Ui/widgets/editLocation/map_edit_page.dart';
 import 'package:syt/requestRidePage/Ui/widgets/editLocation/location_input_row.dart';
 import 'package:syt/requestRidePage/data/provider/funcs/insertPassenger/passenger_request_manager.dart';
 import 'package:syt/tripPage/Ui/tripPage/trip_page.dart';
+import 'package:syt/universalServices/token_service.dart';
 import 'package:syt/universalWidgets/GradientButton.dart';
 
 class RideRequestPage extends StatefulWidget {
@@ -254,10 +255,27 @@ class _RideRequestPageState extends State<RideRequestPage>
   }
 
   bool _isBottomSheetOpen = false;
+
+
+
   void _exibirMotoristasProximos(List<Map<String, dynamic>> drivers) async {
     final rideProv = Provider.of<RideProvider>(context, listen: false);
     _logic.originPosition = rideProv.originPosition;
     _logic.destinationPosition = rideProv.destinationPosition;
+
+    // <-- MUDANÇA 1: Obter o NOME do passageiro a partir do TokenService
+    final String? passengerName = await TokenService.getUserName();
+
+    // <-- MUDANÇA 2: Verificar se o NOME foi obtido com sucesso
+    if (passengerName == null) {
+      debugPrint("ERRO CRÍTICO: Não foi possível obter o NOME do passageiro para solicitar a corrida.");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Erro de sessão. Por favor, faça login novamente.')),
+        );
+      }
+      return;
+    }
 
     if (!mounted) return;
     if (_isBottomSheetOpen && MotoristasProximosSheet.isCurrentlyOpen()) {
@@ -274,6 +292,7 @@ class _RideRequestPageState extends State<RideRequestPage>
         logic: _logic,
         prm: _prm,
         selectedCar: widget.selectedCar,
+        passengerName: passengerName, // <-- MUDANÇA 3: Passar o Nome obtido
         onTripAccepted: (resp) {
           if (!mounted) return;
           Navigator.pop(context, 'internal');
@@ -292,7 +311,6 @@ class _RideRequestPageState extends State<RideRequestPage>
       }
     }
   }
-
   // --- CORREÇÃO APLICADA AQUI ---
   // Dentro da classe _RideRequestPageState
 

@@ -46,6 +46,22 @@ class LoginService {
 
         debugPrint('💾 Tokens salvos com sucesso.');
 
+        // <-- INÍCIO DA ADIÇÃO: Extrai e salva o NOME do usuário
+        try {
+          final payload = TokenService.decodePayload(accessToken);
+          final userName = payload?['name'] as String?;
+
+          if (userName != null) {
+            // Esta função precisará ser criada no seu TokenService
+            await TokenService.saveUserName(userName);
+          } else {
+            debugPrint('[LoginService] AVISO: Não foi possível encontrar "name" no payload do token.');
+          }
+        } catch (e) {
+          debugPrint('[LoginService] ERRO ao processar o nome do usuário a partir do token: $e');
+        }
+        // <-- FIM DA ADIÇÃO
+
         return {'success': true, 'data': data};
       } else if (response.statusCode == 401) {
         final errorBody = json.decode(response.body) as Map<String, dynamic>;

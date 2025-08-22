@@ -15,29 +15,35 @@ class TokenService {
   /// Retorna o access token. Se estiver expirado, tenta renová-lo.
   /// Lida com chamadas concorrentes de forma segura.
   static Future<String?> getToken() async {
+  // Lê o token do storage uma única vez.
+  String? accessToken = await _secureStorage.read(key: 'access_token');
+
+  // Verifica se o token é válido ou se uma renovação já está em andamento.
+  if (accessToken != null && !_isTokenNearExpiry(accessToken)) {
+    // Se há uma renovação em andamento por outra chamada, aguarde-a.
     if (_refreshFuture != null) {
-      debugPrint('[TokenService] Renovação já em andamento, aguardando...');
+      debugPrint('[TokenService] Renovação em andamento, aguardando...');
       return _refreshFuture;
     }
-
-    String? accessToken = await _secureStorage.read(key: 'access_token');
-
-    if (accessToken == null || _isTokenNearExpiry(accessToken)) {
-      debugPrint(
-          '[TokenService] Token nulo ou perto de expirar. Iniciando renovação...');
-
-      _refreshFuture = refreshAccessToken();
-
-      _refreshFuture!.whenComplete(() {
-        _refreshFuture = null;
-      });
-
-      return _refreshFuture;
-    }
-
+    // Se não, o token atual é válido.
     debugPrint('[TokenService] Token do storage ainda é válido.');
     return accessToken;
   }
+
+  // Se chegou aqui, o token é nulo/expirado e não há renovação em andamento.
+  // Inicia a renovação APENAS SE `_refreshFuture` for nulo.
+  // O operador `??=` garante que isso só aconteça uma vez.
+  _refreshFuture ??= refreshAccessToken();
+  debugPrint('[TokenService] Token nulo/expirado. Iniciando ou aguardando renovação...');
+
+  // Aguarda a conclusão da renovação (seja a que acabamos de iniciar ou uma já existente).
+  final newAccessToken = await _refreshFuture;
+
+  // Limpa a future para permitir futuras renovações.
+  _refreshFuture = null;
+
+  return newAccessToken;
+}
 
   /// Salva os tokens no armazenamento seguro.
   static Future<void> saveTokens(
@@ -52,7 +58,8 @@ class TokenService {
     await _secureStorage.delete(key: 'access_token');
     await _secureStorage.delete(key: 'refresh_token');
     await _secureStorage.delete(key: 'user_email');
-    debugPrint('[TokenService] Todos os tokens foram limpos.');
+    await _secureStorage.delete(key: 'user_name'); // MUDANÇA: Limpar o nome também
+    debugPrint('[TokenService] Todos os tokens e dados de sessão foram limpos.');
   }
 
   /// Renova o access token usando o refresh token.
@@ -111,7 +118,7 @@ class TokenService {
   }
 
   /// Decodifica o payload do token JWT.
-  static Map<String, dynamic>? _decodePayload(String token) {
+  static Map<String, dynamic>? decodePayload(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
@@ -125,7 +132,7 @@ class TokenService {
 
   /// Verifica se o token expira nos próximos 2 minutos.
   static bool _isTokenNearExpiry(String token) {
-    final payload = _decodePayload(token);
+    final payload = decodePayload(token);
     if (payload == null || payload['exp'] == null) return true;
     final expiry =
         DateTime.fromMillisecondsSinceEpoch((payload['exp'] as int) * 1000);
@@ -146,5 +153,15 @@ class TokenService {
     final email = await _secureStorage.read(key: 'user_email');
     debugPrint('[TokenService] getLoggedInUserEmail: $email');
     return email;
+  }
+    static Future<void> saveUserName(String name) async {
+    await _secureStorage.write(key: 'user_name', value: name);
+    debugPrint('[TokenService] Nome do usuário ($name) salvo com sucesso.');
+  }
+
+  // NOVO: Método para obter o NOME do usuário
+  static Future<String?> getUserName() async {
+    final userName = await _secureStorage.read(key: 'user_name');
+    return userName;
   }
 }
