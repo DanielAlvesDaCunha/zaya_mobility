@@ -5,13 +5,25 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 
+/// Estima o tempo de chegada usando TomTom Routing API.
 class EstimatedArrivalProvider extends ChangeNotifier {
-  String _estimatedTime = "Calculando...";
+  // ───────── State ─────────
+  String _estimatedTime = 'Calculando…';
+  String get estimatedTime => _estimatedTime;
+
+  // ✅ NOVO: Variável para guardar o valor bruto em segundos.
+  int? _estimatedDurationInSeconds;
+  
+  // ✅ NOVO: Getter público para a TripPage usar.
+  // Retorna um valor alto por padrão para evitar falsos positivos.
+  int get estimatedDurationInSeconds => _estimatedDurationInSeconds ?? 9999;
+
+
   DateTime? _lastFetch;
   bool _isFetching = false;
   final Duration _cooldown = const Duration(seconds: 30);
 
-  String get estimatedTime => _estimatedTime;
+  // ───────── Helpers ─────────
 
   double _calculateDistance(LatLng start, LatLng end) {
     const double earthRadius = 6371000;
@@ -28,77 +40,80 @@ class EstimatedArrivalProvider extends ChangeNotifier {
 
   String _formatSeconds(int seconds) {
     final minutes = seconds ~/ 60;
-    if (minutes < 1) return 'Menos de 1 min';
-    if (minutes < 60) return '$minutes min';
+
+    if (minutes < 1) {
+      return 'Menos de 1 min';
+    }
+    if (minutes < 60) {
+      return '$minutes min';
+    }
+    
     final hours = minutes ~/ 60;
-    final remainder = minutes % 60;
-    if (remainder == 0) return '$hours h';
-    return '$hours h $remainder min';
+    final rem = minutes % 60;
+    if (rem == 0) return '$hours h';
+    return '$hours h ${rem} min';
   }
 
+  // ───────── API Call ─────────
   Future<void> fetchEstimatedArrivalTime(LatLng start, LatLng end) async {
-    // --- INÍCIO DA DEPURAÇÃO ---
-    debugPrint("[PROVIDER-DEBUG] 1. 'fetchEstimatedArrivalTime' foi chamada.");
-    debugPrint("[PROVIDER-DEBUG]    - Ponto de Partida (Motorista): $start");
-    debugPrint("[PROVIDER-DEBUG]    - Ponto de Chegada (Passageiro): $end");
-
     final now = DateTime.now();
-    if (_lastFetch != null && now.difference(_lastFetch!) < _cooldown) {
-      debugPrint("[PROVIDER-DEBUG] 2. Saindo por COOLDOWN.");
-      return;
-    }
-    if (_isFetching) {
-      debugPrint("[PROVIDER-DEBUG] 2. Saindo porque já existe uma requisição em andamento (isFetching).");
-      return;
-    }
+    if (_lastFetch != null && now.difference(_lastFetch!) < _cooldown) return;
+    if (_isFetching) return;
 
     if (_calculateDistance(start, end) < 50) {
       _estimatedTime = 'Menos de 1 min';
-      debugPrint("[PROVIDER-DEBUG] 2. Saindo por PROXIMIDADE (<50m).");
+      // ✅ ALTERADO: Define um valor baixo para os segundos para a lógica funcionar.
+      _estimatedDurationInSeconds = 30; // 30 segundos
+      notifyListeners();
+      return;
+    }
+
+    debugPrint('TomTom API: Calculando rota de $start para $end');
+    final apiKey = dotenv.env['TOMTOM_API_KEY'] ?? '';
+    if (apiKey.isEmpty) {
+      _estimatedTime = 'Erro: Chave da API ausente';
+      _estimatedDurationInSeconds = null; // ✅ ALTERADO: Limpa os segundos em caso de erro.
       notifyListeners();
       return;
     }
 
     _isFetching = true;
-    debugPrint("[PROVIDER-DEBUG] 3. 'isFetching' definido como true. Preparando para chamar a API.");
-    
-    final apiKey = dotenv.env['TOMTOM_API_KEY'] ?? '';
-    if (apiKey.isEmpty) {
-      _estimatedTime = "Erro: Chave da API ausente";
-      _isFetching = false;
-      debugPrint("[PROVIDER-DEBUG] ERRO: Chave da API não encontrada.");
-      notifyListeners();
-      return;
-    }
 
     final url = Uri.https(
       'api.tomtom.com',
       '/routing/1/calculateRoute/${start.latitude},${start.longitude}:${end.latitude},${end.longitude}/json',
-      {'key': apiKey, 'routeRepresentation': 'summaryOnly', 'traffic': 'true', 'travelMode': 'car'},
+      {
+        'key': apiKey,
+        'routeRepresentation': 'summaryOnly',
+        'traffic': 'true',
+      },
     );
-    
-    debugPrint("[PROVIDER-DEBUG] 4. Chamando API na URL: $url");
 
     try {
-      final response = await http.get(url).timeout(const Duration(seconds: 15));
-      debugPrint("[PROVIDER-DEBUG] 5. Resposta da API recebida com status: ${response.statusCode}");
-
+      final response = await http.get(url);
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final secs = data['routes']?[0]?['summary']?['travelTimeInSeconds'] as int?;
-        _estimatedTime = secs != null ? _formatSeconds(secs) : "Calculando duração…";
-        debugPrint("[PROVIDER-DEBUG] 6. Sucesso! Tempo estimado: $_estimatedTime");
+        final secs =
+            data['routes']?[0]?['summary']?['travelTimeInSeconds'] as int?;
+
+        // ✅ ALTERADO: Guarda o valor bruto em segundos ANTES de formatar.
+        _estimatedDurationInSeconds = secs;
+
+        _estimatedTime =
+            (secs != null) ? _formatSeconds(secs) : 'Duração indisponível';
       } else {
-        _estimatedTime = "Calculando…";
-        debugPrint("[PROVIDER-DEBUG] 6. Erro HTTP! Status: ${response.statusCode}, Corpo: ${response.body}");
+        _estimatedTime = 'Calculando…';
+        _estimatedDurationInSeconds = null; // ✅ ALTERADO: Limpa os segundos em caso de erro.
+        debugPrint(
+            'TomTom API Error [${response.statusCode}]: ${response.body}');
       }
     } catch (e) {
-      _estimatedTime = "Erro de conexão";
-      debugPrint("[PROVIDER-DEBUG] 6. EXCEÇÃO CAPTURADA: $e");
+      _estimatedTime = 'Erro de conexão';
+      _estimatedDurationInSeconds = null; // ✅ ALTERADO: Limpa os segundos em caso de erro.
+      debugPrint('TomTom API Exception: $e');
     } finally {
       _lastFetch = DateTime.now();
       _isFetching = false;
-      debugPrint("[PROVIDER-DEBUG] 7. Bloco FINALLY executado. 'isFetching' definido como false.");
       notifyListeners();
     }
   }
