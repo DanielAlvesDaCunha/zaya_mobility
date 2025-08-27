@@ -180,6 +180,14 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
             widget.onTripAccepted(resp);
             break;
           case PassengerStatus.searching:
+            // ⭐ CORREÇÃO APLICADA AQUI ⭐
+            // Atualiza a lista de motoristas com a resposta do servidor
+            if (resp['passenger']?['available_drivers'] != null) {
+              final newDrivers = (resp['passenger']['available_drivers'] as List)
+                  .cast<Map<String, dynamic>>();
+              _updateAndRefreshDriversList(newDrivers);
+            }
+
             final int? refusedDriverIdFromSelection = _currentlySelectedDriverId;
             _refusalDisplayTimer?.cancel();
             setState(() {

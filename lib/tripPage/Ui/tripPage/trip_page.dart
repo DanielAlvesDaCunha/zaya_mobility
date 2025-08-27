@@ -414,6 +414,10 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     });
   }
   
+
+
+
+  
   void _checkDriverDistance(LatLng driverLoc, LatLng passengerLoc) {
     const double proximityThreshold = 100.0;
     double distance = calculateDistance(passengerLoc, driverLoc);

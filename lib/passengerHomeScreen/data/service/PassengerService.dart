@@ -11,7 +11,7 @@ class PassengerService {
   static Future<String?> _getAccessToken() async {
     return await TokenService.getToken();
   }
-
+  
   /// Solicita uma viagem. A lógica de refresh de token é gerida pelo TokenService.
   static Future<Map<String, dynamic>> requestTravel({
     required double initialLatitude,
@@ -52,10 +52,6 @@ class PassengerService {
 
       debugPrint('requestTravel - Status Code: ${response.statusCode}');
       debugPrint('requestTravel - Body: ${response.body}');
-
-      // ✅ A LÓGICA DE RETRY FOI REMOVIDA.
-      // Se a resposta for 401, o TokenService já tentou o refresh e falhou,
-      // o que significa que o refresh token é inválido e o logout já foi acionado.
 
       final data = jsonDecode(response.body);
       if (response.statusCode == 200 || response.statusCode == 400) {

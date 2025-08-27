@@ -1,3 +1,5 @@
+// requestRidePage/data/provider/funcs/insertPassenger/passenger_request_manager.dart
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -73,7 +75,7 @@ class PassengerRequestManager {
     Future<bool> findDrivers() async {
       if (_isCancelled) return false;
 
-      debugPrint("[PassengerRequestManager] Chamando findDrivers()..."); // <-- DEBUG ADICIONADO
+      debugPrint("[PassengerRequestManager] Chamando findDrivers()..."); 
 
       try {
         final response = await PassengerService.requestTravel(
@@ -85,7 +87,7 @@ class PassengerRequestManager {
           vehicleCategory: vehicleCategory,
         );
 
-        debugPrint("[PassengerRequestManager] Resposta do backend (findDrivers): $response"); // <-- DEBUG ADICIONADO
+        debugPrint("[PassengerRequestManager] Resposta do backend (findDrivers): $response");
 
         if (response['passenger']?['available_drivers'] != null) {
           final allDrivers =
@@ -94,7 +96,7 @@ class PassengerRequestManager {
                   .where((d) => d['driver_id'] != null && d['driver_name'] != null)
                   .toList();
 
-          debugPrint("[PassengerRequestManager] Motoristas encontrados: ${allDrivers.length}"); // <-- DEBUG ADICIONADO
+          debugPrint("[PassengerRequestManager] Motoristas encontrados: ${allDrivers.length}"); 
 
           if (allDrivers.isNotEmpty) {
             onDriversFound(allDrivers.take(maxDrivers).toList());
@@ -102,11 +104,11 @@ class PassengerRequestManager {
           }
         }
       } catch (e) {
-        debugPrint("[PassengerRequestManager] ERRO em findDrivers: $e"); // <-- DEBUG ADICIONADO
+        debugPrint("[PassengerRequestManager] ERRO em findDrivers: $e");
         onError(e);
       }
       
-      debugPrint("[PassengerRequestManager] findDrivers a retornar 'false'."); // <-- DEBUG ADICIONADO
+      debugPrint("[PassengerRequestManager] findDrivers a retornar 'false'."); 
       return false;
     }
 
@@ -208,25 +210,38 @@ class PassengerRequestManager {
         }
 
         if (myPassengerInfo != null) {
-          if (myPassengerInfo['in_trip'] == true) {
+          final bool inTrip = myPassengerInfo['in_trip'] == true;
+          final bool isQueued = myPassengerInfo['queued'] == true;
+          final bool isWaiting = myPassengerInfo['waiting_driver_response'] == true;
+
+          if (inTrip) {
             timer.cancel();
             onStatusChanged(PassengerStatus.inTrip, response);
             return;
           }
 
-          if (myPassengerInfo['queued'] == true) {
+          if (isQueued) {
+            // Não cancela o timer, pois o status pode mudar para inTrip
             onStatusChanged(PassengerStatus.queued, response);
             return;
           }
 
-          if (myPassengerInfo['waiting_driver_response'] == true) {
+          if (isWaiting) {
             onStatusChanged(PassengerStatus.waitingResponse, response);
             return;
           }
+          
+          // ⭐ LÓGICA DE RECUSA ⭐
+          // Se não estamos em viagem, na fila, ou esperando, mas o objeto do passageiro ainda existe
+          // e há motoristas disponíveis, isso significa que o motorista recusou.
+          if (!inTrip && !isQueued && !isWaiting && response['passenger']?['available_drivers'] != null) {
+             onStatusChanged(PassengerStatus.searching, response);
+             return;
+          }
+
         } else if (response['passenger']?['available_drivers'] != null) {
-          timer.cancel();
+          // Caso de segurança se o objeto do passageiro desaparecer completamente.
           onStatusChanged(PassengerStatus.searching, response);
-          _onDriverRefused?.call();
         }
       } catch (e) {
         debugPrint("PassengerRequestManager: Erro no polling: $e");
