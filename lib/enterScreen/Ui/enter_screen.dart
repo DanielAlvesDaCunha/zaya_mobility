@@ -19,38 +19,40 @@ class _EnterScreenState extends State<EnterScreen> {
   }
 
   Future<void> _initializeAppAndNavigate() async {
-  try {
-    // Apenas aguarda o token e o atraso mínimo.
-    final results = await Future.wait([
-      TokenService.getToken(),
-      Future.delayed(const Duration(seconds: 2)),
-    ]);
+    try {
+      // ✅ CORREÇÃO APLICADA AQUI
+      // Usamos getFreshAccessToken para garantir que temos uma sessão válida,
+      // renovando o token se necessário, antes de decidir para onde navegar.
+      final results = await Future.wait([
+        TokenService.getFreshAccessToken(),
+        Future.delayed(const Duration(seconds: 2)),
+      ]);
 
-    final token = results[0] as String?;
+      final token = results[0] as String?;
 
-    // ✅ Move a permissão para fora do Future.wait para evitar travamento.
-    // Isso é executado em segundo plano e não bloqueia a navegação.
-    Permission.notification.request();
+      // Move a permissão para fora do Future.wait para evitar travamento.
+      Permission.notification.request();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => (token != null)
-            ? const PassengerHomeScreen()
-            : const LoginPassenger(),
-      ),
-    );
-  } catch (e) {
-    if (!mounted) return;
-    debugPrint("Erro ao inicializar o app: $e");
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginPassenger()),
-    );
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => (token != null)
+              ? const PassengerHomeScreen()
+              : const LoginPassenger(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      debugPrint("Erro ao inicializar o app: $e");
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginPassenger()),
+      );
+    }
   }
-}
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(

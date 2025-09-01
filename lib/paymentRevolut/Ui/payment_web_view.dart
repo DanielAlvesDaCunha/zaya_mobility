@@ -36,10 +36,9 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
             debugPrint('WebView: Página carregada: $url');
           },
           onNavigationRequest: (NavigationRequest request) {
-            // Isso NÃO depende de um endpoint de backend.
-            // Depende apenas da configuração da URL de redirecionamento no gateway.
+            // Se a URL for de sucesso, retorna true
             if (request.url.startsWith('https://seusite.com/sucesso')) {
-              Navigator.pop(context, true); // Fecha a tela. Ação de UI.
+              Navigator.pop(context, true); 
               return NavigationDecision.prevent;
             }
             return NavigationDecision.navigate;
@@ -54,28 +53,29 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
       ..loadRequest(Uri.parse(widget.url));
   }
 
-  // ⭐ MÉTODO ADICIONADO PARA MOSTRAR O DIÁLOGO DE CONFIRMAÇÃO
+  // A caixa de diálogo agora retorna `true` ao sair, para iniciar a verificação.
   void _showCancelConfirmationDialog() {
     showDialog(
       context: context,
-      barrierDismissible: false, // Impede que o usuário feche clicando fora
+      barrierDismissible: false, 
       builder: (BuildContext ctx) {
         return AlertDialog(
           title: const Text('Sair do Pagamento?'),
           content: const Text(
-              'Se você já efetuou o pagamento, pode sair sem problemas.'),
+              'O seu saldo será atualizado assim que o pagamento for processado.'),
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(ctx).pop(); // Apenas fecha o diálogo
+                Navigator.of(ctx).pop(); 
               },
               child: const Text('Aguardar'),
             ),
             TextButton(
               onPressed: () {
-                Navigator.of(ctx).pop(); // Fecha o diálogo
+                Navigator.of(ctx).pop(); 
+                // ✅ MUDANÇA CRÍTICA: Retorna `true` para indicar que o fluxo foi concluído.
                 Navigator.of(context)
-                    .pop(false); // Fecha a WebView (sinaliza cancelamento)
+                    .pop(true); 
               },
               child: const Text('Sair', style: TextStyle(color: Colors.red)),
             ),
@@ -90,16 +90,14 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Finalizar Pagamento'),
-        // ⭐ MODIFICADO: O botão 'X' agora chama o diálogo de confirmação
         leading: IconButton(
           icon: const Icon(Icons.close),
           onPressed: _showCancelConfirmationDialog,
         ),
-        // ⭐ ADICIONADO: Um botão "Voltar" explícito que também chama o diálogo
         actions: [
           TextButton.icon(
             style: TextButton.styleFrom(
-              foregroundColor: Colors.white, // Cor do texto e ícone
+              foregroundColor: Colors.white,
             ),
             icon: const Icon(Icons.arrow_back),
             label: const Text('Voltar'),

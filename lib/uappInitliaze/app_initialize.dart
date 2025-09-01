@@ -29,13 +29,12 @@ class AppInitializationProvider extends ChangeNotifier {
       // Inicializar rastreamento de localização
       await _locationProvider.initializeLocationTracking();
 
-      // Atualizar token
-      final token = await TokenService.getToken();
+      // ✅ CORREÇÃO: Usa o novo método para garantir um token válido, se existir.
+      final token = await TokenService.getFreshAccessToken();
       if (token == null) {
-        debugPrint("❌ Não foi possível atualizar o token no init.");
-        // Aqui poderia fazer algo para tratar token inválido, se quiser
+        debugPrint("❌ Não foi possível atualizar o token no init (nenhum token válido encontrado).");
       } else {
-        debugPrint("✅ Token atualizado com sucesso no init: $token");
+        debugPrint("✅ Token verificado/atualizado com sucesso no init.");
       }
 
       _isInitialized = true;

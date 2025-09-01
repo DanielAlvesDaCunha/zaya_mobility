@@ -62,7 +62,7 @@ class PassengerChatManager {
     }
   }
   
-  static Future<void> _open(int travelId, DateTime tripStartTime) async {
+ static Future<void> _open(int travelId, DateTime tripStartTime) async {
     if (_entries.containsKey(travelId) ||
         _openingInProgress.contains(travelId)) {
       return;
@@ -78,8 +78,11 @@ class PassengerChatManager {
       return;
     }
 
-    final jwt = await TokenService.getToken();
+    // ✅ CORREÇÃO APLICADA AQUI
+    // Usamos o novo método que garante um token válido antes de conectar.
+    final jwt = await TokenService.getFreshAccessToken();
     if (jwt == null) {
+      debugPrint('[PassengerChatManager] Não foi possível obter um token válido para o WebSocket.');
       _openingInProgress.remove(travelId);
       return;
     }
@@ -101,7 +104,6 @@ class PassengerChatManager {
         pingInterval: const Duration(seconds: 30),
       );
 
-      // MUDANÇA 1: O controller agora gerencia 'ChatMessagePayload', não mais 'String'.
       final controller = StreamController<ChatMessagePayload>.broadcast();
       final timer = Timer(timerDuration, () => close(travelId));
 
@@ -113,26 +115,21 @@ class PassengerChatManager {
         });
       }
 
-      // MUDANÇA 2: A lógica do listen foi centralizada aqui.
       final channelSub = channel.stream.listen(
         (raw) {
           try {
             final json = jsonDecode(raw) as Map<String, dynamic>?;
             if (json != null && json.containsKey('message')) {
-              // Cria o objeto de payload a partir do JSON.
-              // (Verifique se ChatMessagePayload.fromWebSocketJson existe e funciona como esperado)
               final payload = ChatMessagePayload.fromWebSocketJson(
                 json,
-                json['user'], // Supondo que 'user' contém o ID do remetente
+                json['user'], 
                 travelId,
               );
 
-              // Envia o payload para o stream específico da viagem (usado pelo ChatProvider)
               if (!controller.isClosed) {
                 controller.add(payload);
               }
 
-              // Envia o MESMO payload para o stream mestre (usado pelo Orquestrador)
               _allMessagesController.add(payload);
             }
           } catch (e) {
@@ -154,12 +151,10 @@ class PassengerChatManager {
         },
       );
 
-      // MUDANÇA 3: A classe _ChatEntry agora armazena o controller do tipo correto.
       _entries[travelId] = _ChatEntry(
         channel: channel,
         subscription: channelSub,
-        controller:
-            controller, // Agora é um StreamController<ChatMessagePayload>
+        controller: controller,
         timer: timer,
       );
 

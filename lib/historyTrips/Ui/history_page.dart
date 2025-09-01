@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/historyTrips/Ui/widgets/travel_card.dart';
 import 'package:syt/historyTrips/data/service/history_service.dart';
 import 'package:syt/notifications/data/provider/notifications_provider.dart';
@@ -30,7 +31,10 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-   final unreadMessagesProvider = Provider.of<PassengerUnreadMessagesProvider>(context);
+    final unreadMessagesProvider =
+        Provider.of<PassengerUnreadMessagesProvider>(context);
+    // ✅ OBTÉM O CHATPROVIDER AQUI
+    final chatProvider = Provider.of<ChatProvider>(context, listen: false);
 
     return Scaffold(
       appBar: AppBar(
@@ -49,7 +53,6 @@ class _HistoryPageState extends State<HistoryPage> {
             return const Center(child: Text('Nenhum histórico encontrado.'));
           }
 
-          // ----------- NOVO: ordena por start_date (mais recente primeiro) -----------
           final List<Map<String, dynamic>> history =
               List<Map<String, dynamic>>.from(snap.data!)
                 ..sort((a, b) {
@@ -57,9 +60,9 @@ class _HistoryPageState extends State<HistoryPage> {
                       DateTime.fromMillisecondsSinceEpoch(0);
                   final bDate = DateTime.tryParse(b['start_date'] ?? '') ??
                       DateTime.fromMillisecondsSinceEpoch(0);
-                  return bDate.compareTo(aDate); // descrescente
+                  return bDate.compareTo(aDate);
                 });
-          // --------------------------------------------------------------------------
+
           return ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: history.length,
@@ -67,9 +70,7 @@ class _HistoryPageState extends State<HistoryPage> {
               final item = history[i];
               final travelId = item['travel_id'] as int? ?? 0;
 
-        
-
-               final int unreadCountForThisTravel =
+              final int unreadCountForThisTravel =
                   unreadMessagesProvider.getUnreadCountForTravel(travelId);
               final brand = item["vehicle_brand"] ?? '';
               final model = item["vehicle_model"] ?? '';
@@ -83,21 +84,18 @@ class _HistoryPageState extends State<HistoryPage> {
               final category = item["category"] ?? '';
               final local = item["local"] ?? '';
 
-              // status amigável + cor
               String displayStatus;
               switch (rawSt) {
                 case "COMPLETED":
                   displayStatus = "Viagem finalizada";
                   break;
-                // CASOS DE CANCELAMENTO ATUALIZADOS
                 case "CANCELED_DRIVER":
                   displayStatus = "Cancelada pelo motorista";
                   break;
                 case "CANCELED_PASSENGER":
                   displayStatus = "Cancelada pelo passageiro";
                   break;
-                // CASO DE REQUISIÇÃO ATUALIZADO
-                case "REQUESTED": // Anteriormente "REQUEST"
+                case "REQUESTED":
                   displayStatus = "Viagem requisitada";
                   break;
                 case "ACCEPTED":
@@ -111,36 +109,34 @@ class _HistoryPageState extends State<HistoryPage> {
                   break;
                 default:
                   displayStatus =
-                      "Status: ${rawSt.isNotEmpty ? rawSt : 'desconhecido'}"; // Mostrar o status raw se for desconhecido
+                      "Status: ${rawSt.isNotEmpty ? rawSt : 'desconhecido'}";
               }
 
               return InkWell(
-                // 👈 ADICIONAR
                 onTap: () {
                   if (travelId != 0) {
-                    // Apenas se tiver um travelId válido
-                    Provider.of<PassengerUnreadMessagesProvider>(context, listen: false)
+                    Provider.of<PassengerUnreadMessagesProvider>(context,
+                            listen: false)
                         .clearUnreadCount(travelId);
-
-                    // Opcional: Cancelar a notificação do sistema para esta viagem
-                    // Lembre-se de ter acesso ao seu NotificationService aqui
-                    // NotificationService.cancelNotification(travelId);
                   }
+                  // ✅ PASSA O CHATPROVIDER EXISTENTE PARA A PRÓXIMA TELA
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => TravelHelpScreen(travel: item),
+                      builder: (_) => ChangeNotifierProvider.value(
+                        value: chatProvider,
+                        child: TravelHelpScreen(travel: item),
+                      ),
                     ),
                   );
                 },
-
                 child: TravelCard(
                   type: "$brand $model ($color)",
                   dateTime: "Início: $start",
                   endDate: "Fim: $end",
                   origin: "Motorista: $driver",
                   destination: "Placa: $plate",
-                  price: priceRaw, // passa só "3.82"
+                  price: priceRaw,
                   status: displayStatus,
                   category: category,
                   local: local,

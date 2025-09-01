@@ -1,4 +1,3 @@
-// lib/historyTrips/Ui/screens/travel_help_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -72,8 +71,7 @@ class TravelHelpScreen extends StatelessWidget {
       if (travelId == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text(
-                  'ID da viagem não encontrado para iniciar o chat.')),
+              content: Text('ID da viagem não encontrado para iniciar o chat.')),
         );
         return;
       }
@@ -99,103 +97,102 @@ class TravelHelpScreen extends StatelessWidget {
       );
     }
 
-    return ChangeNotifierProvider(
-      create: (_) => ChatProvider()..init(travelId ?? 0),
-      child: Scaffold(
-        appBar: AppBar(
-          leading: const BackButton(),
-          title: const Text('Ajuda'),
-          centerTitle: true,
-        ),
-        body: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(
-                  color: Color(0xFF0a488c),
-                  borderRadius: BorderRadius.vertical(
-                    bottom: Radius.circular(20),
-                  ),
-                ),
-                child: const Text(
-                  'Como podemos ajudar?',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
+    // ❌ REMOVIDO: A criação de um novo ChatProvider foi retirada daqui.
+    return Scaffold(
+      appBar: AppBar(
+        leading: const BackButton(),
+        title: const Text('Ajuda'),
+        centerTitle: true,
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: const BoxDecoration(
+                color: Color(0xFF0a488c),
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(20),
                 ),
               ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0), // Adicionado um pouco de padding vertical
-                child: Material(
-                  elevation: 1,
-                  borderRadius: BorderRadius.circular(8),
-                  child: ListTile(
-                    title: const Text(
-                      //  Texto alterado para maior clareza da ação:
-                      'Selecionar outra viagem',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF0a488c)),
-                    ),
-                    trailing: const Icon(Icons.keyboard_arrow_down,
-                        color: Color(0xFF0a488c)),
-                    onTap: () => Navigator.pop(context),
-                    tileColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
+              child: const Text(
+                'Como podemos ajudar?',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold),
+                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 12.0), // Ajuste fino no espaçamento
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                child: TravelCard(
-                  type: "$brand $model ($color)",
-                  dateTime: "Início: $start",
-                  endDate: "Fim: $end",
-                  destination: "Placa: $plate",
-                  price: priceRaw,
-                  status: displayStatus,
-                  category: category,
-                  local: local,
-                  origin: "Motorista: $driver", unreadMessages: 0, // Adicionei um valor fixo para unreadMessages
-                ),
-              ),
-              const SizedBox(height: 24.0),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 20.0, vertical: 16.0),
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.chat_bubble_outline_rounded,
-                      color: Colors.white),
-                  label: const Text(
-                    'ABRIR CHAT DE AJUDA',
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
+              child: Material(
+                elevation: 1,
+                borderRadius: BorderRadius.circular(8),
+                child: ListTile(
+                  title: const Text(
+                    'Selecionar outra viagem',
                     style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: Colors.white),
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF0a488c)),
                   ),
-                  onPressed: openChat,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF6C63FF),
-                    padding: const EdgeInsets.symmetric(vertical: 14.0),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12.0),
-                    ),
-                    elevation: 3,
-                  ),
+                  trailing: const Icon(Icons.keyboard_arrow_down,
+                      color: Color(0xFF0a488c)),
+                  onTap: () => Navigator.pop(context),
+                  tileColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                 ),
               ),
-              const SizedBox(height: 24.0),
-            ],
-          ),
+            ),
+            const SizedBox(height: 12.0),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              child: TravelCard(
+                type: "$brand $model ($color)",
+                dateTime: "Início: $start",
+                endDate: "Fim: $end",
+                destination: "Placa: $plate",
+                price: priceRaw,
+                status: displayStatus,
+                category: category,
+                local: local,
+                origin: "Motorista: $driver",
+                unreadMessages: 0,
+              ),
+            ),
+            const SizedBox(height: 24.0),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.chat_bubble_outline_rounded,
+                    color: Colors.white),
+                label: const Text(
+                  'ABRIR CHAT DE AJUDA',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: Colors.white),
+                ),
+                onPressed: openChat,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF6C63FF),
+                  padding: const EdgeInsets.symmetric(vertical: 14.0),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.0),
+                  ),
+                  elevation: 3,
+                ),
+              ),
+            ),
+            const SizedBox(height: 24.0),
+          ],
         ),
       ),
     );

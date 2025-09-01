@@ -1,16 +1,26 @@
 import 'dart:io';
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:syt/drawer/data/service/account_service.dart';
-import 'package:syt/universalServices/token_service.dart';
+import 'package:syt/universalServices/auth_interceptor.dart';
 import 'package:syt/utils/base_url.dart';
 
 /// Serviço centralizado para obter o avatar do usuário,
 /// com cache local e suporte a URLs diretas da AWS ou endpoints de signed URL.
 class UserPhotoService {
+  // Instância do Dio com o interceptor para chamadas autenticadas.
+  static final Dio _dio = _createDioInstance();
+
+  static Dio _createDioInstance() {
+    final dio = Dio();
+    dio.interceptors.add(AuthInterceptor());
+    return dio;
+  }
+
   /// Retorna um ImageProvider (FileImage) ou null se não houver.
   static Future<ImageProvider?> getUserPhotoProvider([d]) async {
     try {
@@ -37,7 +47,7 @@ class UserPhotoService {
       await prefs.setString('user_photo_local_path', file.path);
       return FileImage(file);
     } catch (e) {
-      print('UserPhotoService erro: $e');
+      debugPrint('UserPhotoService erro: $e');
       return null;
     }
   }
@@ -48,20 +58,19 @@ class UserPhotoService {
     try {
       return NetworkImage(photoUrl); // signed URL, simples!
     } catch (e) {
-      print('Erro ao carregar foto: $e');
+      debugPrint('Erro ao carregar foto: $e');
       return null;
     }
   }
-
-
 
   /// Baixa a foto do driver (path ou URL), grava em tempDir e retorna FileImage.
   static Future<ImageProvider?> fetchAndCacheDriverPhoto(String path) async {
     try {
       // 1) obtém a URL de download (já assinada ou AWS pública)
-      final downloadUrl = (path.startsWith('http') && path.contains('amazonaws.com'))
-          ? path
-          : await _fetchSignedUrl(path);
+      final downloadUrl =
+          (path.startsWith('http') && path.contains('amazonaws.com'))
+              ? path
+              : await _fetchSignedUrl(path);
 
       // 2) baixa e salva no cache local
       final file = await _downloadAndCache(downloadUrl, path);
@@ -72,38 +81,34 @@ class UserPhotoService {
     }
   }
 
-  /// Chama o endpoint do backend para obter signed URL (quando não for AWS pública)
+  /// Chama o endpoint do backend para obter signed URL usando Dio.
   static Future<String> _fetchSignedUrl(String path) async {
-    final token = TokenService.getToken();
-    if (token == null) {
-      throw Exception('Token de acesso não encontrado');
-    }
+    // A lógica de obter token e headers foi removida; o interceptor cuida disso.
     final endpoint = Uri.parse(UrlGlobal.baseUrl).resolve(path);
-    final res = await http.get(
-      endpoint,
-      headers: {
-        'Accept': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-    );
-    if (res.statusCode != 200) {
-      throw Exception('Falha ao obter signed URL: \${res.statusCode}');
+    try {
+      final res = await _dio.get(endpoint.toString());
+      if (res.statusCode == 200) {
+        final data = res.data as Map<String, dynamic>;
+        return (data['url'] ?? data['signed_url']) as String;
+      } else {
+        throw Exception('Falha ao obter signed URL: ${res.statusCode}');
+      }
+    } on DioException catch (e) {
+      debugPrint('Erro Dio ao obter signed URL: ${e.message}');
+      rethrow;
     }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return (data['url'] ?? data['signed_url']) as String;
   }
 
-  /// Baixa a imagem e salva no cache local
-  /// [keySource] é usado para gerar o nome do arquivo em cache
+  /// Baixa a imagem e salva no cache local (usando http pois é uma URL pública/assinada).
   static Future<File> _downloadAndCache(String url, String keySource) async {
     final res = await http.get(Uri.parse(url));
     if (res.statusCode != 200) {
-      throw Exception('Falha ao baixar imagem: \${res.statusCode}');
+      throw Exception('Falha ao baixar imagem: ${res.statusCode}');
     }
     final dir = await getTemporaryDirectory();
-    final key = Uri.parse(keySource).queryParameters['file_key']
-          ?? keySource.hashCode.toString();
-    final file = File('\${dir.path}/\$key');
+    final key = Uri.parse(keySource).queryParameters['file_key'] ??
+        keySource.hashCode.toString();
+    final file = File('${dir.path}/$key');
     await file.writeAsBytes(res.bodyBytes);
     return file;
   }

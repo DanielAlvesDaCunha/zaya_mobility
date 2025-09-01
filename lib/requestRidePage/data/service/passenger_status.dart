@@ -1,51 +1,50 @@
-import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import 'package:syt/universalServices/token_service.dart';
+import 'package:syt/universalServices/auth_interceptor.dart';
 import 'package:syt/utils/base_url.dart';
 
 class PassengerStatusService {
-  /// Obter token JWT válido
-  static Future<String?> _getAccessToken() async {
-    return await TokenService.getToken();
+  // 1. Instância do Dio com o interceptor de autenticação.
+  static final Dio _dio = _createDioInstance();
+
+  static Dio _createDioInstance() {
+    final dio = Dio();
+    dio.interceptors.add(AuthInterceptor());
+    return dio;
   }
 
-  /// Consulta se passageiro está em viagem ativa
-  /// Retorna Map com dados da viagem ou null em erro
+  // O método _getAccessToken() foi removido.
+
+  /// Consulta se o passageiro está em viagem ativa.
+  /// Retorna um Map com os dados da viagem ou null em caso de erro ou se não estiver em viagem.
   static Future<Map<String, dynamic>?> isPassengerOnTravel() async {
-    print("Chamando isPassengerOnTravel()..."); // <-- DEBUG
-    final url =
-        Uri.parse('${UrlGlobal.baseUrl}/travels/passenger_is_on_travel/');
+    debugPrint("Chamando isPassengerOnTravel()...");
+    const url = '${UrlGlobal.baseUrl}/travels/passenger_is_on_travel/';
 
     try {
-      String? token = await _getAccessToken();
-      if (token == null) {
-        throw Exception('Token JWT não encontrado.');
+      // 2. A lógica de obter token e adicionar headers foi removida.
+      // 3. A chamada agora usa Dio, que é interceptado pelo AuthInterceptor.
+      final response = await _dio.get(url);
+
+      debugPrint('Resposta da API - status: ${response.statusCode}');
+      debugPrint('Resposta da API - body: ${response.data}');
+
+      // Se a resposta for 200 e os dados forem um mapa, retornamos os dados.
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        return response.data;
       }
+      
+      // Para qualquer outro status (incluindo 404), consideramos que não está em viagem.
+      return null;
 
-      final response = await http.get(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      print('Resposta da API - status: ${response.statusCode}');
-      print('Resposta da API - body: ${response.body}');
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data is Map<String, dynamic>) {
-          return data;
-        }
-      } else if (response.statusCode == 404) {
-        // Passageiro não está em viagem ativa
+    } on DioException catch (e) {
+      // 4. Tratamento de erro específico para Dio.
+      // O interceptor já trata o 401. Se a API retornar 404, Dio o tratará como um erro.
+      if (e.response?.statusCode == 404) {
+        debugPrint('isPassengerOnTravel: Passageiro não está em viagem (404).');
         return null;
       }
-      throw Exception('Erro na resposta da API: ${response.statusCode}');
-    } catch (e) {
-      print('Erro na chamada isPassengerOnTravel(): $e');
+      debugPrint('Erro na chamada isPassengerOnTravel(): ${e.response?.data ?? e.message}');
       return null;
     }
   }

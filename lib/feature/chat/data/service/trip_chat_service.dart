@@ -17,10 +17,10 @@ class TripChatManager {
   static late int currentUserId; // (definido no login)
 
   static WebSocketChannel? _channel;
-  static Stream<String>?    _messages;
+  static Stream<String>? _messages;
 
   /* ------------------------------------------------------------------ */
-  /*                              SOCKET                                */
+  /* SOCKET                                */
   /* ------------------------------------------------------------------ */
 
   /// Abre (ou reabre) o WebSocket para o `travelId` definido acima.
@@ -37,7 +37,9 @@ class TripChatManager {
       // …é para outro travelId → fecha e reconecta.
     }
 
-    final jwt = await TokenService.getToken();
+    // ✅ CORREÇÃO APLICADA AQUI
+    // Usamos o método que garante um token válido antes de conectar.
+    final jwt = await TokenService.getFreshAccessToken();
     if (jwt == null) {
       throw StateError('Token JWT não disponível.');
     }
@@ -54,19 +56,21 @@ class TripChatManager {
       uri.toString(),
       headers: {
         'Authorization': 'Bearer $jwt',
-        'Origin'       : 'https://$_host',
+        'Origin': 'https://$_host',
       },
     );
 
     _activeTravelId = travelId; // ← guarda id realmente conectado
 
     // Broadcast só com mensagens JSON válidas e com campo "message"
-    _messages = _channel!
-        .stream
+    _messages = _channel!.stream
         .cast<String>()
         .map<Map<String, dynamic>?>((raw) {
-          try { return jsonDecode(raw) as Map<String, dynamic>; }
-          catch (_) { return null; }
+          try {
+            return jsonDecode(raw) as Map<String, dynamic>;
+          } catch (_) {
+            return null;
+          }
         })
         .where((msg) => msg != null && msg!.containsKey('message'))
         .map((msg) => msg!['message'] as String)
@@ -96,8 +100,8 @@ class TripChatManager {
     if (_channel == null) return;
     debugPrint('[ChatService] ↙ Desconectando WS...');
     _channel!.sink.close();
-    _channel        = null;
-    _messages       = null;
+    _channel = null;
+    _messages = null;
     _activeTravelId = null;
     debugPrint('[ChatService] 📴 WS desconectado.');
   }

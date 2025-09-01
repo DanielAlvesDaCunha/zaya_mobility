@@ -1,18 +1,22 @@
 import 'dart:async';
-import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:http/http.dart' as http;
-import 'package:syt/universalServices/token_service.dart';
+import 'package:syt/universalServices/auth_interceptor.dart';
 import 'package:syt/utils/base_url.dart';
 
 class PassengerService {
-  /// Obtém o token de acesso usando o serviço centralizado.
-  static Future<String?> _getAccessToken() async {
-    return await TokenService.getToken();
+  // 1. Instância do Dio com o interceptor de autenticação.
+  static final Dio _dio = _createDioInstance();
+
+  static Dio _createDioInstance() {
+    final dio = Dio();
+    dio.interceptors.add(AuthInterceptor());
+    return dio;
   }
   
-  /// Solicita uma viagem. A lógica de refresh de token é gerida pelo TokenService.
+  // O método _getAccessToken() foi removido.
+
+  /// Solicita uma viagem. A lógica de refresh de token é gerida pelo AuthInterceptor.
   static Future<Map<String, dynamic>> requestTravel({
     required double initialLatitude,
     required double initialLongitude,
@@ -21,7 +25,7 @@ class PassengerService {
     required int maxDistance,
     String? vehicleCategory,
   }) async {
-    final url = Uri.parse('${UrlGlobal.baseUrl}/travels/distance/');
+    const url = '${UrlGlobal.baseUrl}/travels/distance/';
     final Map<String, dynamic> payload = {
       'initial_latitude': initialLatitude,
       'initial_longitude': initialLongitude,
@@ -33,35 +37,26 @@ class PassengerService {
       payload['vehicle_category'] = vehicleCategory;
     }
 
-    debugPrint('requestTravel - Payload: ${jsonEncode(payload)}');
+    debugPrint('requestTravel - Payload: $payload');
     try {
-      // Pede um token válido. Se o atual estiver expirado, o TokenService renova-o.
-      String? token = await _getAccessToken();
-      if (token == null) {
-        throw Exception("Token JWT não encontrado.");
-      }
-
-      final response = await http.post(
-        url,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer $token",
-        },
-        body: jsonEncode(payload),
-      );
+      // 2. A lógica de obter token e adicionar headers foi removida.
+      // 3. A chamada agora usa Dio.
+      final response = await _dio.post(url, data: payload);
 
       debugPrint('requestTravel - Status Code: ${response.statusCode}');
-      debugPrint('requestTravel - Body: ${response.body}');
+      debugPrint('requestTravel - Body: ${response.data}');
 
-      final data = jsonDecode(response.body);
-      if (response.statusCode == 200 || response.statusCode == 400) {
-        return data;
-      } else {
-        throw Exception(
-            "Erro ao solicitar viagem: ${response.statusCode} – ${response.body}");
+      // Dio já retorna um mapa decodificado se o content-type for json
+      return response.data;
+      
+    } on DioException catch (e) {
+      // 4. Tratamento de erro específico para Dio.
+      debugPrint('requestTravel ERRO: ${e.response?.statusCode} -> ${e.response?.data}');
+      // Retorna o corpo do erro da API se disponível, para a UI poder tratar
+      if (e.response?.data is Map<String, dynamic>) {
+        return e.response!.data;
       }
-    } catch (e) {
-      return {'error': e.toString()};
+      return {'error': e.message ?? 'Erro desconhecido'};
     }
   }
 
@@ -84,23 +79,13 @@ class PassengerService {
 
   /// Verifica se o passageiro já está em uma corrida ativa
   static Future<Map<String, dynamic>> getCurrentTrip() async {
-    final url = Uri.parse('${UrlGlobal.baseUrl}/travels/distance/');
+    const url = '${UrlGlobal.baseUrl}/travels/distance/';
     try {
-      String? token = await _getAccessToken();
-      if (token == null) throw Exception('Token JWT não encontrado.');
-
-      final response = await http.get(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      final data = jsonDecode(response.body);
-      return data is Map<String, dynamic> ? data : {'error': data};
-    } catch (e) {
-      return {'error': e.toString()};
+      final response = await _dio.get(url);
+      return response.data;
+    } on DioException catch (e) {
+      debugPrint('getCurrentTrip ERRO: ${e.response?.statusCode} -> ${e.response?.data}');
+      return {'error': e.message ?? 'Erro desconhecido'};
     }
   }
 
@@ -114,7 +99,7 @@ class PassengerService {
     required int maxDistance,
     required String vehicleCategory,
   }) async {
-    final url = Uri.parse('${UrlGlobal.baseUrl}/travels/distance/');
+    const url = '${UrlGlobal.baseUrl}/travels/distance/';
 
     final payload = {
       "chosen_driver_id": chosenDriverId,
@@ -127,28 +112,14 @@ class PassengerService {
     };
 
     try {
-      final token = await _getAccessToken();
-      if (token == null) {
-        throw Exception("Token JWT não encontrado.");
+      final response = await _dio.post(url, data: payload);
+      return response.data;
+    } on DioException catch (e) {
+      debugPrint('acceptTrip ERRO: ${e.response?.statusCode} -> ${e.response?.data}');
+      if (e.response?.data is Map<String, dynamic>) {
+        return e.response!.data;
       }
-
-      final response = await http.post(
-        url,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer $token",
-        },
-        body: jsonEncode(payload),
-      );
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      } else {
-        throw Exception(
-            "Erro ao confirmar corrida: ${response.statusCode} - ${response.body}");
-      }
-    } catch (e) {
-      return {"error": e.toString()};
+      return {"error": e.message ?? 'Erro desconhecido'};
     }
   }
 
@@ -159,7 +130,7 @@ class PassengerService {
     required double finalLongitude,
     required int maxDistance,
   }) async {
-    final url = Uri.parse('${UrlGlobal.baseUrl}/travels/distance/');
+    const url = '${UrlGlobal.baseUrl}/travels/distance/';
 
     final payload = {
       "max_distance": maxDistance,
@@ -170,29 +141,11 @@ class PassengerService {
     };
 
     try {
-      final token = await _getAccessToken();
-      if (token == null) {
-        throw Exception(
-            "Token JWT não encontrado. O usuário não está autenticado.");
-      }
-
-      final response = await http.post(
-        url,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer $token",
-        },
-        body: jsonEncode(payload),
-      );
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      } else {
-        throw Exception(
-            "Erro ao atualizar localização do passageiro: ${response.statusCode} - ${response.body}");
-      }
-    } catch (e) {
-      return {"error": e.toString()};
+      final response = await _dio.post(url, data: payload);
+      return response.data;
+    } on DioException catch (e) {
+      debugPrint('updatePassengerLocation ERRO: ${e.response?.statusCode} -> ${e.response?.data}');
+      return {"error": e.message ?? 'Erro desconhecido'};
     }
   }
 
@@ -205,7 +158,7 @@ class PassengerService {
     required bool travelIsCancelled,
     String? vehicleCategory,
   }) async {
-    final url = Uri.parse('${UrlGlobal.baseUrl}/travels/distance/');
+    const url = '${UrlGlobal.baseUrl}/travels/distance/';
 
     final payload = <String, dynamic>{
       "max_distance": maxDistance,
@@ -214,60 +167,29 @@ class PassengerService {
       "final_latitude": finalLatitude,
       "final_longitude": finalLongitude,
       "travel_is_cancelled": travelIsCancelled,
-      if (vehicleCategory != null)
-        "vehicle_category": vehicleCategory,
+      if (vehicleCategory != null) "vehicle_category": vehicleCategory,
     };
 
     try {
-      final token = await _getAccessToken();
-      if (token == null) {
-        throw Exception(
-            "Token JWT não encontrado. O usuário não está autenticado.");
-      }
-
-      final response = await http.post(
-        url,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer $token",
-        },
-        body: jsonEncode(payload),
-      );
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      } else {
-        throw Exception(
-            "Erro ao atualizar localização do passageiro: ${response.statusCode} - ${response.body}");
-      }
-    } catch (e) {
-      return {"error": e.toString()};
+      final response = await _dio.post(url, data: payload);
+      return response.data;
+    } on DioException catch (e) {
+      debugPrint('cancelSolicitation ERRO: ${e.response?.statusCode} -> ${e.response?.data}');
+      return {"error": e.message ?? 'Erro desconhecido'};
     }
   }
 
   /// Busca os endereços favoritos do passageiro
   static Future<List<Map<String, dynamic>>>
       getPassengerFavoriteAddresses() async {
-    final url = Uri.parse(
-        'https://empresas.syt.pt/api/travels/passenger_favorite_address/');
+    const url = '${UrlGlobal.baseUrl}/travels/passenger_favorite_address/';
 
     try {
-      final token = await _getAccessToken();
-      if (token == null) {
-        throw Exception("Token JWT não encontrado.");
-      }
-
-      final response = await http.post(
-        url,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer $token",
-        },
-        body: jsonEncode({}),
-      );
+      // Corrigido para usar GET, que é o padrão para buscar listas.
+      final response = await _dio.get(url);
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+        final data = response.data;
         if (data is List) {
           return List<Map<String, dynamic>>.from(data);
         } else if (data is Map<String, dynamic> &&
@@ -279,38 +201,30 @@ class PassengerService {
       } else {
         return [];
       }
-    } catch (e) {
+    } on DioException catch (e) {
+       debugPrint('getPassengerFavoriteAddresses ERRO: ${e.response?.statusCode} -> ${e.response?.data}');
       return [];
     }
   }
 
   /// Verifica se o passageiro está atualmente em uma viagem ativa
   static Future<Map<String, dynamic>> checkIfPassengerIsOnTravel() async {
-    final url =
-        Uri.parse('${UrlGlobal.baseUrl}/travels/passenger_is_on_travel/');
+    const url = '${UrlGlobal.baseUrl}/travels/passenger_is_on_travel/';
     try {
-      final token = await _getAccessToken();
-      if (token == null) {
-        throw Exception("Token JWT não encontrado.");
-      }
-
-      debugPrint('checkIfPassengerIsOnTravel - Requesting: ${url.toString()}');
-      final response = await http.get(
-        url,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer $token",
-        },
-      );
+      debugPrint('checkIfPassengerIsOnTravel - Requesting: $url');
+      final response = await _dio.get(url);
 
       debugPrint('checkIfPassengerIsOnTravel - Status Code: ${response.statusCode}');
-      debugPrint('checkIfPassengerIsOnTravel - Body: ${response.body}');
+      debugPrint('checkIfPassengerIsOnTravel - Body: ${response.data}');
       
-      final data = jsonDecode(response.body);
-      return data is Map<String, dynamic> ? data : {'error': data};
-    } catch (e) {
-      debugPrint('checkIfPassengerIsOnTravel - Error: ${e.toString()}');
-      return {'error': e.toString()};
+      return response.data;
+    } on DioException catch (e) {
+      debugPrint('checkIfPassengerIsOnTravel - Error: ${e.response?.statusCode} -> ${e.response?.data}');
+      if (e.response?.data is Map<String, dynamic>) {
+        return e.response!.data;
+      }
+      return {'error': e.message ?? 'Erro desconhecido'};
     }
   }
 }
+

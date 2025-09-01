@@ -1,138 +1,84 @@
-import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:syt/reviewTrips/data/models/review_model.dart';
-import 'package:syt/universalServices/token_service.dart';
+import 'package:syt/universalServices/auth_interceptor.dart';
 import 'package:syt/utils/base_url.dart';
 
 class ReviewService {
   static final String _url = '${UrlGlobal.baseUrl}/travels/review_travel/';
 
-  /// Envia a avaliação de uma viagem (rating + comment [+ travel_id opcional])
-  /// Retorna `true` se a API responder 200 ou 201. Tenta automaticamente
-  /// renovar o token caso receba 401.
+  // 1. Instância do Dio com o interceptor de autenticação.
+  static final Dio _dio = _createDioInstance();
+
+  static Dio _createDioInstance() {
+    final dio = Dio();
+    dio.interceptors.add(AuthInterceptor());
+    return dio;
+  }
+
+  /// Envia a avaliação de uma viagem.
+  /// Retorna `true` se a API responder 200 ou 201.
   static Future<bool> submitReview({
     required double rating,
     required String comment,
     int? travelId,
   }) async {
     try {
-      var token = await TokenService.getToken();
-      if (token == null) return false;
+      // 2. A lógica de obter token e retentativa foi removida.
+      final payload = {
+        'rating': rating,
+        'comment': comment,
+        if (travelId != null) 'travel_id': travelId,
+      };
 
-      final response = await http.post(
-        Uri.parse(_url),
-        headers: {
-          'Content-Type':
-              'application/json; charset=utf-8', // charset p/ acentos
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'rating': rating,
-          'comment': comment,
-          if (travelId != null) 'travel_id': travelId,
-        }),
-      );
+      // 3. A chamada agora usa Dio.
+      final response = await _dio.post(_url, data: payload);
 
-      // ✅ sucesso se 200 ou 201
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return true;
-      }
-
-      // 🔄 tente refresh se 401
-      if (response.statusCode == 401) {
-        token = await TokenService.getToken();
-        if (token == null) return false;
-
-        final retry = await http.post(
-          Uri.parse(_url),
-          headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-            'Authorization': 'Bearer $token',
-          },
-          body: jsonEncode({
-            'rating': rating,
-            'comment': comment,
-            if (travelId != null) 'travel_id': travelId,
-          }),
-        );
-        return retry.statusCode == 200 || retry.statusCode == 201;
-      }
-    } catch (e, s) {
-      debugPrint('submitReview ✖ $e\n$s');
+      // Sucesso se 200 ou 201. O interceptor já tratou do 401.
+      return response.statusCode == 200 || response.statusCode == 201;
+    } on DioException catch (e, s) {
+      // 4. Tratamento de erro específico para Dio.
+      debugPrint('submitReview ✖️ ${e.response?.data}\n$s');
+      return false;
     }
-    return false;
   }
 
+  /// Busca a última viagem pendente de avaliação.
   static Future<ReviewTravel?> fetchLastReview() async {
     try {
-      var token = await TokenService.getToken();
-      if (token == null) {
-        debugPrint('fetchLastReview: token nulo');
-        return null;
-      }
+      // A chamada agora é uma única linha, sem token ou retry manual.
+      final response = await _dio.get(_url);
 
-      // tentativa inicial
-      final response = await _getWithAuth(token);
       if (response.statusCode == 200) {
-        final Map<String, dynamic> json = jsonDecode(response.body);
-        // se não veio rating, ainda não avaliou: retorna null e evita o cast
+        final Map<String, dynamic> json = response.data;
+        // Se não veio rating, ainda não avaliou: retorna null.
         if (json['rating'] == null) return null;
         return ReviewTravel.fromJson(json);
       }
-
-      if (response.statusCode == 404) {
+    } on DioException catch (e) {
+      // Se a API retornar 404 (nenhuma viagem pendente), Dio trata como erro.
+      if (e.response?.statusCode == 404) {
         return null;
       }
-
-      if (response.statusCode == 401) {
-        debugPrint('fetchLastReview: 401, tentando refresh');
-        token = await TokenService.getToken();
-        if (token != null) {
-          final retry = await _getWithAuth(token);
-          if (retry.statusCode == 200) {
-            final Map<String, dynamic> json = jsonDecode(retry.body);
-            if (json['rating'] == null) return null;
-            return ReviewTravel.fromJson(json);
-          }
-          if (retry.statusCode == 404) return null;
-        }
-      }
-
-      debugPrint('fetchLastReview: status não tratado ${response.statusCode}');
-    } catch (e) {
-      debugPrint('Erro em fetchLastReview: $e');
+      debugPrint('Erro em fetchLastReview: ${e.response?.data}');
     }
     return null;
   }
 
+  /// Busca o ID da viagem pendente de avaliação.
   static Future<int?> fetchPendingTravelId() async {
     debugPrint('fetchPendingTravelId ▶ iniciando');
     try {
-      final token = await TokenService.getToken();
-      debugPrint('fetchPendingTravelId ▶ token: $token');
-      if (token == null) {
-        debugPrint('fetchPendingTravelId ✖ token nulo');
-        return null;
-      }
+      // Lógica simplificada para usar Dio.
+      final response = await _dio.get(_url);
 
-      final response = await http.get(
-        Uri.parse(_url),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      );
       debugPrint('fetchPendingTravelId ◀ status: ${response.statusCode}');
-      // usa bodyBytes pra acertar a codificação
-      final bodyString = utf8.decode(response.bodyBytes);
-      debugPrint('fetchPendingTravelId ◀ raw body: $bodyString');
+      debugPrint('fetchPendingTravelId ◀ raw body: ${response.data}');
 
       if (response.statusCode == 200) {
-        final Map<String, dynamic> json = jsonDecode(bodyString);
+        final Map<String, dynamic> json = response.data;
         debugPrint('fetchPendingTravelId ▶ json: $json');
 
-        // só verifica o travel_id, ignora message
         if (json['travel_id'] != null) {
           final id = (json['travel_id'] as num).toInt();
           debugPrint('fetchPendingTravelId ✔ pending travel_id: $id');
@@ -143,19 +89,9 @@ class ReviewService {
       } else {
         debugPrint('fetchPendingTravelId ✖ status inesperado');
       }
-    } catch (e) {
-      debugPrint('fetchPendingTravelId ✖ erro: $e');
+    } on DioException catch (e) {
+      debugPrint('fetchPendingTravelId ✖ erro: ${e.response?.data}');
     }
     return null;
-  }
-
-  static Future<http.Response> _getWithAuth(String token) {
-    return http.get(
-      Uri.parse(_url),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-    );
   }
 }

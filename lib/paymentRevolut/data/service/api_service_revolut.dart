@@ -1,44 +1,41 @@
 import 'dart:convert';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:syt/universalServices/token_service.dart';
-import 'package:syt/utils/base_url.dart'; // Importando http
+import 'package:syt/universalServices/auth_interceptor.dart';
+import 'package:syt/utils/base_url.dart';
 
 class ApiService {
-  /// Método para obter o token de acesso
-  Future<String> _getAccessToken() async {
-    final token = await TokenService.getToken();
-    if (token == null) {
-      throw Exception("Token JWT não encontrado.");
-    }
-    return token;
+  // 1. Instância do Dio com o interceptor de autenticação.
+  static final Dio _dio = _createDioInstance();
+
+  static Dio _createDioInstance() {
+    final dio = Dio();
+    dio.interceptors.add(AuthInterceptor());
+    return dio;
   }
+  
+  // O método _getAccessToken() foi removido.
 
   /// Recupera o saldo (GET /balance).
   Future<Map<String, dynamic>> fetchBalance() async {
     try {
-      final token = await _getAccessToken();
-      final response = await http.get(
-        Uri.parse('${UrlGlobal.baseUrl}/checkout/balance/'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-      );
+      // 2. A lógica de obter token e adicionar headers foi removida.
+      final response = await _dio.get('${UrlGlobal.baseUrl}/checkout/balance/');
 
       debugPrint("🟢 [ApiService] GET /balance");
       debugPrint("🟢 [ApiService] /balance => status: ${response.statusCode}");
-      debugPrint("🟢 [ApiService] /balance => data: ${response.body}");
+      debugPrint("🟢 [ApiService] /balance => data: ${response.data}");
 
       if (response.statusCode == 200) {
-        return jsonDecode(
-            response.body); // Retorna o corpo da resposta como mapa
+        // Dio já decodifica o JSON, então não é necessário jsonDecode.
+        return response.data;
       } else {
         throw Exception('Erro ao carregar o saldo: ${response.statusCode}');
       }
-    } catch (e, stack) {
-      debugPrint("🔴 [ApiService] Erro ao carregar o saldo: $e\n$stack");
-      throw Exception('Erro ao carregar o saldo: $e');
+    } on DioException catch (e, stack) {
+      // 3. Tratamento de erro específico para Dio.
+      debugPrint("🔴 [ApiService] Erro ao carregar o saldo: ${e.response?.data}\n$stack");
+      throw Exception('Erro ao carregar o saldo: ${e.message}');
     }
   }
 
@@ -48,7 +45,6 @@ class ApiService {
     required String currency,
   }) async {
     try {
-      final token = await _getAccessToken();
       final payload = {
         "payment_amount": paymentAmount,
         "currency": currency,
@@ -57,32 +53,26 @@ class ApiService {
       debugPrint(
           "🟢 [ApiService] POST /promotional_banner_params/ => Enviando: $payload");
 
-      final response = await http.post(
-        Uri.parse(
-            '${UrlGlobal.baseUrl}/checkout/promotional_banner_params/'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode(payload),
+      final response = await _dio.post(
+        '${UrlGlobal.baseUrl}/checkout/promotional_banner_params/',
+        data: payload,
       );
 
       debugPrint(
           "🟢 [ApiService] /promotional_banner_params => status: ${response.statusCode}");
       debugPrint(
-          "🟢 [ApiService] /promotional_banner_params => data: ${response.body}");
+          "🟢 [ApiService] /promotional_banner_params => data: ${response.data}");
 
       if (response.statusCode == 200) {
-        return jsonDecode(
-            response.body); // Retorna o corpo da resposta como mapa
+        return response.data;
       } else {
         throw Exception(
             'Erro ao carregar banner promocional: ${response.statusCode}');
       }
-    } catch (e, stack) {
+    } on DioException catch (e, stack) {
       debugPrint(
-          "🔴 [ApiService] Erro ao carregar banner promocional: $e\n$stack");
-      throw Exception('Erro ao carregar banner promocional: $e');
+          "🔴 [ApiService] Erro ao carregar banner promocional: ${e.response?.data}\n$stack");
+      throw Exception('Erro ao carregar banner promocional: ${e.message}');
     }
   }
 }

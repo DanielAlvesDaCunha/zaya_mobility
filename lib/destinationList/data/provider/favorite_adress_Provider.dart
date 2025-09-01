@@ -1,10 +1,5 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:syt/destinationList/data/service/favorite_location.dart';
-import 'package:syt/universalServices/token_service.dart';
-import 'package:syt/utils/base_url.dart';
+import 'package:syt/destinationList/data/service/favorite_service.dart';
 
 class FavoriteAddressProvider extends ChangeNotifier {
   /* ─────────── estado ─────────── */
@@ -30,7 +25,7 @@ class FavoriteAddressProvider extends ChangeNotifier {
       name: name,
     );
     if (resp != null) {
-      await fetchFavoriteAddresses();
+      await fetchFavoriteAddresses(); // Atualiza a lista após adicionar
       return true;
     }
     return false;
@@ -46,60 +41,19 @@ class FavoriteAddressProvider extends ChangeNotifier {
       address: address,
       name: name,
     );
-    if (ok) await fetchFavoriteAddresses();
+    if (ok) await fetchFavoriteAddresses(); // Atualiza a lista após editar
     return ok;
   }
 
   Future<bool> deleteAddress(int id) async {
     final ok = await FavoriteAddressService.deleteFavoriteAddress(id: id);
     if (ok) {
+      // Remove localmente para uma UI mais rápida antes de refazer o fetch
       _addresses.removeWhere((a) => a['id'] == id);
       notifyListeners();
     }
     return ok;
   }
-  static Future<bool> updateFavoriteAddress({
-  required int id,
-  required String address,
-  required String name,
-}) async {
-  final token = await TokenService.getToken();
-  if (token == null) return false;
-
-  final url = Uri.parse('${UrlGlobal.baseUrl}/travels/passenger_favorite_address/');
-  final body = jsonEncode({"id": id, "address": address, "name": name});
-
-  final resp = await http.put(
-    url,
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-    },
-    body: body,
-  );
-
-  return resp.statusCode == 200;
-}
-
-/* DELETE — remover por id */
-static Future<bool> deleteFavoriteAddress({required int id}) async {
-  final token = await TokenService.getToken();
-  if (token == null) return false;
-
-  final url = Uri.parse('${UrlGlobal.baseUrl}/travels/passenger_favorite_address/');
-  final body = jsonEncode({"id": id});
-
-  final resp = await http.delete(
-    url,
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-    },
-    body: body,          // backend espera o id no payload
-  );
-
-  return resp.statusCode == 204 || resp.statusCode == 200;
-}
 
   /* ─────────── helpers locais (opcional) ─────────── */
   void clearAddresses() {

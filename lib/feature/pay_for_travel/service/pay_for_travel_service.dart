@@ -1,7 +1,7 @@
-import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:http/http.dart' as http;
-import 'package:syt/universalServices/token_service.dart';
+import 'package:syt/universalServices/auth_interceptor.dart';
 import 'package:syt/utils/base_url.dart';
 
 /// Classe de resultado para padronizar as respostas do serviço.
@@ -14,9 +14,16 @@ class PayForTravelResult {
 }
 
 class PayForTravelService {
-  static Future<String?> _getAccessToken() async {
-    return await TokenService.getToken();
+  // 1. Instância do Dio com o interceptor de autenticação.
+  static final Dio _dio = _createDioInstance();
+
+  static Dio _createDioInstance() {
+    final dio = Dio();
+    dio.interceptors.add(AuthInterceptor());
+    return dio;
   }
+
+  // O método _getAccessToken() foi removido.
 
   /// Realiza a chamada POST para o endpoint pay_for_the_travel.
   static Future<PayForTravelResult> callPayForTravelApi({
@@ -24,20 +31,13 @@ class PayForTravelService {
     required LatLng destination,
     required String vehicleCategory,
   }) async {
-    print("Chamando PayForTravelService.callPayForTravelApi()...");
+    debugPrint("Chamando PayForTravelService.callPayForTravelApi()...");
 
     try {
-      final token = await _getAccessToken();
-      if (token == null) {
-        throw Exception('Token JWT não encontrado.');
-      }
+      // 2. A lógica de obter token e adicionar headers foi removida.
 
-      final url = Uri.parse('${UrlGlobal.baseUrl}/checkout/pay_for_the_travel/');
-      final headers = {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      };
-      final body = json.encode({
+      const url = '${UrlGlobal.baseUrl}/checkout/pay_for_the_travel/';
+      final body = {
         "max_distance": 1000,
         "vehicle_category": vehicleCategory,
         "initial_longitude": origin.longitude,
@@ -45,37 +45,44 @@ class PayForTravelService {
         "final_longitude": destination.longitude,
         "final_latitude": destination.latitude,
         "currency": "EUR"
-      });
+      };
 
-      final response = await http.post(url, headers: headers, body: body);
-      final responseData = json.decode(response.body);
+      // 3. A chamada agora usa Dio. O interceptor cuidará do token.
+      final response = await _dio.post(url, data: body);
+      final responseData = response.data; // Dio já decodifica o JSON.
 
-      print('Resposta da API - status: ${response.statusCode}');
-      print('Resposta da API - body: ${response.body}');
+      debugPrint('Resposta da API - status: ${response.statusCode}');
+      debugPrint('Resposta da API - body: ${response.data}');
 
       if (response.statusCode == 200) {
         if (responseData.containsKey('checkout_url')) {
-          return PayForTravelResult(status: 'NEEDS_EXTERNAL_PAYMENT', data: responseData);
+          return PayForTravelResult(
+              status: 'NEEDS_EXTERNAL_PAYMENT', data: responseData);
+        } else if (responseData.containsKey('has_balance') &&
+            responseData['has_balance'] == true) {
+          return PayForTravelResult(
+              status: 'SUCCESS_HAS_BALANCE', data: responseData);
+        } else {
+          return PayForTravelResult(
+              status: 'ERROR', errorMessage: 'Resposta inesperada do servidor.');
         }
-        else if (responseData.containsKey('has_balance') && responseData['has_balance'] == true) {
-          // ✅ LINHA CORRIGIDA AQUI
-          return PayForTravelResult(status: 'SUCCESS_HAS_BALANCE', data: responseData);
-        }
-        else {
-          return PayForTravelResult(status: 'ERROR', errorMessage: 'Resposta inesperada do servidor.');
-        }
-      } 
-      else if (response.statusCode == 401) {
-         return PayForTravelResult(status: 'ERROR', errorMessage: 'Sessão expirada. Faça login novamente.');
-      }
-      else {
-        final errorMessage = responseData['error'] ?? responseData['response'] ?? 'Erro desconhecido da API.';
+      } else {
+        // Este bloco pode não ser mais necessário, pois o interceptor trata o 401.
+        // Mantido por segurança para outros códigos de erro.
+        final errorMessage = responseData['error'] ??
+            responseData['response'] ??
+            'Erro desconhecido da API.';
         return PayForTravelResult(status: 'ERROR', errorMessage: errorMessage);
       }
-
-    } catch (e) {
-      print('Erro na chamada callPayForTravelApi(): $e');
-      return PayForTravelResult(status: 'ERROR', errorMessage: 'Falha de conexão. Verifique sua internet.');
+    } on DioException catch (e) {
+      // 4. Tratamento de erro específico para Dio.
+      debugPrint('Erro na chamada callPayForTravelApi(): ${e.response?.data ?? e.message}');
+      // O interceptor já tentará renovar o token em caso de 401.
+      // Se ainda assim falhar, o erro chegará aqui.
+      return PayForTravelResult(
+          status: 'ERROR',
+          errorMessage: e.response?.data['error'] ??
+              'Falha de conexão. Verifique sua internet.');
     }
   }
 }
