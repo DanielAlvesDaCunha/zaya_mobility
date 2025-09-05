@@ -15,7 +15,7 @@ class ReviewPage extends StatefulWidget {
 }
 
 class _ReviewPageState extends State<ReviewPage> {
-  double _rating = 3.5;
+  double _rating = 5.0;
   final TextEditingController _commentController = TextEditingController();
   bool _isSubmitting = false;
   bool _submittedOk = false; // ✅ nova flag
