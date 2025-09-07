@@ -87,12 +87,12 @@ class PassengerChatManager {
       return;
     }
 
-    final uri = Uri(
-      scheme: 'wss',
-      host: _host,
-      path: '/ws/chat/$travelId/',
-      queryParameters: {'token': jwt},
-    );
+   final uri = Uri(
+    scheme: 'wss',
+    host: _host,
+    port: 443, //  <-- ADICIONE ESTA LINHA
+    path: '/ws/chat/$travelId/',
+    queryParameters: {'token': jwt});
 
     try {
       final channel = IOWebSocketChannel.connect(
