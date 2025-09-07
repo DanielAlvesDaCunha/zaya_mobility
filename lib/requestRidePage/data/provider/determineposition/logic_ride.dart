@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:geocoding/geocoding.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -92,22 +93,41 @@ class RideRequestLogic {
  
 
   Future<String> getAddressFromLatLng(double latitude, double longitude) async {
-    final String url =
-        'https://maps.googleapis.com/maps/api/geocode/json?latlng=$latitude,$longitude&key=$apiKey';
+  try {
+    List<Placemark> placemarks = await placemarkFromCoordinates(latitude, longitude);
 
-    try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (data['results'] != null && data['results'].isNotEmpty) {
-          return data['results'][0]['formatted_address'];
-        }
+    if (placemarks.isNotEmpty) {
+      Placemark place = placemarks[0];
+
+      String street = place.thoroughfare ?? '';
+      String streetNumber = place.subThoroughfare ?? '';
+      String city = place.locality ?? '';
+      String postalCode = place.postalCode ?? '';
+      String country = place.country ?? '';
+
+      // Evita duplicação do número se já estiver no nome da rua
+      if (streetNumber.isNotEmpty && street.contains(streetNumber)) {
+        streetNumber = '';
       }
-    } catch (e) {
-      debugPrint("Erro ao buscar endereço: $e");
+
+      String fullStreet = streetNumber.isNotEmpty ? "$street $streetNumber" : street;
+
+      // Cria a lista de componentes do endereço
+      final addressParts = [
+        fullStreet,
+        city,
+        postalCode,
+        country,
+      ];
+
+      // Filtra componentes vazios e junta com ", "
+      return addressParts.where((part) => part.isNotEmpty).join(', ');
     }
-    return "Endereço não encontrado";
+  } catch (e) {
+    debugPrint("Erro ao buscar endereço: $e");
   }
+  return "Endereço não encontrado";
+}
 
   Future<Position> _determinePosition() async {
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();

@@ -117,18 +117,38 @@ class _MapEditPageState extends State<MapEditPage> {
   }
 
   Future<void> _reverseGeocode(LatLng pos) async {
-    try {
-      final placemarks =
-          await placemarkFromCoordinates(pos.latitude, pos.longitude);
-      if (placemarks.isNotEmpty) {
-        final p = placemarks.first;
-        final address = '${p.street}, ${p.subLocality}, ${p.locality}';
-        setState(() => _addressController.text = address);
+  try {
+    final placemarks = await placemarkFromCoordinates(pos.latitude, pos.longitude);
+    if (placemarks.isNotEmpty) {
+      final p = placemarks.first;
+
+      // Lógica de formatação segura para evitar vírgulas duplas
+      String street = p.thoroughfare ?? '';
+      String streetNumber = p.subThoroughfare ?? '';
+      String city = p.locality ?? '';
+      String postalCode = p.postalCode ?? '';
+      String country = p.country ?? '';
+
+      if (streetNumber.isNotEmpty && street.contains(streetNumber)) {
+        streetNumber = '';
       }
-    } catch (e) {
-      debugPrint('Reverse geocode failed: \$e');
+      String fullStreet = streetNumber.isNotEmpty ? "$street $streetNumber" : street;
+
+      final addressParts = [
+        fullStreet,
+        city,
+        postalCode,
+        country
+      ];
+
+      final address = addressParts.where((part) => part.isNotEmpty).join(', ');
+
+      setState(() => _addressController.text = address);
     }
+  } catch (e) {
+    debugPrint('Reverse geocode failed: $e');
   }
+}
 
   Future<void> _forwardGeocode(String address) async {
     try {

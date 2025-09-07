@@ -200,40 +200,44 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   }
 
   Future<String> getAddressFromLatLng(LatLng position) async {
-    debugPrint("[PassengerHomeScreen] _getAddressFromLatLng() chamado.");
-    try {
-      List<Placemark> placemarks = await placemarkFromCoordinates(
-        position.latitude,
-        position.longitude,
-      );
+  debugPrint("[PassengerHomeScreen] _getAddressFromLatLng() chamado.");
+  try {
+    List<Placemark> placemarks = await placemarkFromCoordinates(
+      position.latitude,
+      position.longitude,
+    );
 
-      if (placemarks.isNotEmpty) {
-        Placemark place = placemarks[0];
+    if (placemarks.isNotEmpty) {
+      Placemark place = placemarks[0];
 
-        String street = place.thoroughfare ?? ''; // Nome da rua
-        String streetNumber = place.subThoroughfare ?? ''; // Número da casa
-        String city = place.locality ?? ''; // Cidade
-        String postalCode = place.postalCode ?? ''; // CEP
-        String country = place.country ?? ''; // País
+      String street = place.thoroughfare ?? '';
+      String streetNumber = place.subThoroughfare ?? '';
+      String city = place.locality ?? '';
+      String postalCode = place.postalCode ?? '';
+      String country = place.country ?? '';
 
-        // Evita duplicação se a rua já contém o número
-        if (streetNumber.isNotEmpty && street.contains(streetNumber)) {
-          streetNumber = '';
-        }
-
-        // Monta o endereço formatado corretamente
-        String fullStreet =
-            streetNumber.isNotEmpty ? "$street $streetNumber" : street;
-
-        return fullStreet.isNotEmpty
-            ? "$fullStreet, $city, $postalCode, $country".trim()
-            : "$city, $postalCode, $country".trim();
+      if (streetNumber.isNotEmpty && street.contains(streetNumber)) {
+        streetNumber = '';
       }
-    } catch (e) {
-      debugPrint("[PassengerHomeScreen] Erro ao converter coordenadas: $e");
+
+      String fullStreet = streetNumber.isNotEmpty ? "$street $streetNumber" : street;
+
+      // Cria uma lista com todas as partes do endereço
+      final addressParts = [
+        fullStreet,
+        city,
+        postalCode,
+        country,
+      ];
+
+      // Filtra as partes que não estão vazias e as une com ", "
+      return addressParts.where((part) => part.isNotEmpty).join(', ');
     }
-    return "Endereço não encontrado";
+  } catch (e) {
+    debugPrint("[PassengerHomeScreen] Erro ao converter coordenadas: $e");
   }
+  return "Endereço não encontrado";
+}
 
  Future<void> _sendPassengerRequest() async {
     debugPrint("[PassengerHomeScreen] _sendPassengerRequest() chamado.");
