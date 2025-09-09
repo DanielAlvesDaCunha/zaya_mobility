@@ -556,8 +556,23 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CircleAvatar(radius: size.width * 0.08, backgroundColor: const Color(0xFF0a488c), backgroundImage: _avatar, child: _avatar == null ? const Icon(Icons.person, color: Colors.white, size: 40) : null),
-              SizedBox(width: size.width * 0.04),
+Container(
+                width: size.width * 0.16, // radius * 2
+                height: size.width * 0.16,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color.fromARGB(255, 255, 255, 255),
+                  image: _avatar != null
+                      ? DecorationImage(
+                          fit: BoxFit.contain, // Garante que a imagem caiba toda
+                          image: _avatar!,
+                        )
+                      : null,
+                ),
+                child: _avatar == null
+                    ? const Icon(Icons.person, color: Colors.white, size: 40)
+                    : null,
+              ),              SizedBox(width: size.width * 0.04),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

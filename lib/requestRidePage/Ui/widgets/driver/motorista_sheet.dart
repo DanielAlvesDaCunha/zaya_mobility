@@ -350,44 +350,61 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               }
               return ListTile(
                 leading: FutureBuilder<ImageProvider?>(
-                  future: UserPhotoService.getUserPhotoProviderByUrl(d['driver_photo']),
+                  future: UserPhotoService.getUserPhotoProviderByUrl(
+                      d['driver_photo']),
                   builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.done && !snapshot.hasError && snapshot.data != null) {
-                      return CircleAvatar(
-                        radius: size.width * 0.12,
-                        backgroundImage: snapshot.data,
+                    if (snapshot.connectionState == ConnectionState.done &&
+                        !snapshot.hasError &&
+                        snapshot.data != null) {
+                      // ▼▼▼ CORREÇÃO APLICADA AQUI ▼▼▼
+                      return Container(
+                        width: size.width * 0.24, // O dobro do raio
+                        height: size.width * 0.24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.grey.shade200, // Cor de fundo
+                          image: DecorationImage(
+                            fit: BoxFit
+                                .contain, // Garante que a imagem caiba toda
+                            image: snapshot.data!,
+                          ),
+                        ),
                       );
+                      // ▲▲▲ FIM DA CORREÇÃO ▲▲▲
                     }
                     return CircleAvatar(
                       radius: size.width * 0.12,
                       backgroundColor: Colors.blueGrey,
-                      child: Icon(Icons.person, size: size.width * 0.12, color: Colors.white),
+                      child: Icon(Icons.person,
+                          size: size.width * 0.12, color: Colors.white),
                     );
                   },
                 ),
-                title: Text(d['driver_name'] ?? 'Motorista desconhecido', style: const TextStyle(fontWeight: FontWeight.bold)),
+                title: Text(d['driver_name'] ?? 'Motorista desconhecido',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Distância: ${dist.toStringAsFixed(1)} km'),
-                    Text('Preço: € ${travelPriceValue.toStringAsFixed(2)}'),
-                    Text('Veículo: ${d['vehicle']?['license_plate'] ?? 'N/A'} — ${d['vehicle']?['model'] ?? ''} (${d['vehicle']?['color'] ?? ''})'),
-                    
-                    if (isOnAnotherTrip)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4.0),
-                        child: Text(
-                          'Motorista a finalizar uma viagem. Entrará na fila.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.blue.shade800,
-                            fontWeight: FontWeight.bold
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Distância: ${dist.toStringAsFixed(1)} km'),
+                      Text('Preço: € ${travelPriceValue.toStringAsFixed(2)}'),
+                      Text(
+                          'Veículo: ${d['vehicle']?['license_plate'] ?? 'N/A'} — ${d['vehicle']?['model'] ?? ''} (${d['vehicle']?['color'] ?? ''})'),
+                      if (isOnAnotherTrip)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4.0),
+                          child: Text(
+                            'Motorista a finalizar uma viagem. Entrará na fila.',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.blue.shade800,
+                                fontWeight: FontWeight.bold),
                           ),
                         ),
-                      ),
-                  ]
-                ),
-                trailing: SizedBox(width: size.width * .3, height: size.height * .06, child: Center(child: trailingWidget)),
+                    ]),
+                trailing: SizedBox(
+                    width: size.width * .3,
+                    height: size.height * .06,
+                    child: Center(child: trailingWidget)),
               );
             },
           );

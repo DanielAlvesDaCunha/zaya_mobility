@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 class PaymentWebViewScreen extends StatefulWidget {
   final String url;
@@ -11,53 +11,13 @@ class PaymentWebViewScreen extends StatefulWidget {
 }
 
 class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
-  late final WebViewController _controller;
+  InAppWebViewController? _webViewController;
   bool _isLoading = true;
 
-  @override
-  void initState() {
-    super.initState();
-
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0x00000000))
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageStarted: (String url) {
-            setState(() {
-              _isLoading = true;
-            });
-            debugPrint('WebView: Carregando a página: $url');
-          },
-          onPageFinished: (String url) {
-            setState(() {
-              _isLoading = false;
-            });
-            debugPrint('WebView: Página carregada: $url');
-          },
-          onNavigationRequest: (NavigationRequest request) {
-            // Se a URL for de sucesso, retorna true
-            if (request.url.startsWith('https://seusite.com/sucesso')) {
-              Navigator.pop(context, true); 
-              return NavigationDecision.prevent;
-            }
-            return NavigationDecision.navigate;
-          },
-          onWebResourceError: (WebResourceError error) {
-            debugPrint(
-              'Erro no recurso da página: {código: ${error.errorCode}, descrição: ${error.description}}',
-            );
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(widget.url));
-  }
-
-  // A caixa de diálogo agora retorna `true` ao sair, para iniciar a verificação.
   void _showCancelConfirmationDialog() {
     showDialog(
       context: context,
-      barrierDismissible: false, 
+      barrierDismissible: false,
       builder: (BuildContext ctx) {
         return AlertDialog(
           title: const Text('Sair do Pagamento?'),
@@ -66,16 +26,14 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(ctx).pop(); 
+                Navigator.of(ctx).pop();
               },
               child: const Text('Aguardar'),
             ),
             TextButton(
               onPressed: () {
-                Navigator.of(ctx).pop(); 
-                // ✅ MUDANÇA CRÍTICA: Retorna `true` para indicar que o fluxo foi concluído.
-                Navigator.of(context)
-                    .pop(true); 
+                Navigator.of(ctx).pop();
+                Navigator.of(context).pop(true);
               },
               child: const Text('Sair', style: TextStyle(color: Colors.red)),
             ),
@@ -94,21 +52,41 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
           icon: const Icon(Icons.close),
           onPressed: _showCancelConfirmationDialog,
         ),
-        actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-            ),
-            icon: const Icon(Icons.arrow_back),
-            label: const Text('Voltar'),
-            onPressed: _showCancelConfirmationDialog,
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: Stack(
         children: [
-          WebViewWidget(controller: _controller),
+          InAppWebView(
+            initialUrlRequest: URLRequest(url: WebUri(widget.url)),
+            initialSettings: InAppWebViewSettings(
+              useShouldOverrideUrlLoading: true,
+              mediaPlaybackRequiresUserGesture: false,
+              javaScriptEnabled: true,
+            ),
+            onWebViewCreated: (controller) {
+              _webViewController = controller;
+            },
+            onLoadStart: (controller, url) {
+              setState(() {
+                _isLoading = true;
+              });
+            },
+            onLoadStop: (controller, url) {
+              setState(() {
+                _isLoading = false;
+              });
+              // Verifica se a URL indica sucesso ou falha para fechar a tela
+              if (url.toString().contains('https://seusite.com/sucesso')) {
+                Navigator.pop(context, true);
+              } else if (url.toString().contains('https://seusite.com/falha')) {
+                Navigator.pop(context, false);
+              }
+            },
+            onReceivedError: (controller, request, error) {
+              setState(() {
+                _isLoading = false;
+              });
+            },
+          ),
           if (_isLoading)
             const Center(
               child: CircularProgressIndicator(),
@@ -118,3 +96,4 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
     );
   }
 }
+

@@ -1,20 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:hive_ce_flutter/adapters.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syt/feature/chat/data/provider/chat_orchestrator.dart';
 import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/destinationList/data/provider/favorite_adress_Provider.dart';
 import 'package:syt/enterScreen/Ui/enter_screen.dart';
 import 'package:syt/feature/pay_for_travel/provider/pay_for_travel_provider.dart';
-import 'package:syt/feature/paymentStripe/payment/provider/payment_provider.dart';
 import 'package:syt/login/Ui/login_passenger.dart';
 import 'package:syt/notifications/Ui/notifications.dart';
 import 'package:syt/notifications/data/models/notifications_persistent.dart';
@@ -29,9 +24,6 @@ import 'package:syt/tripPage/data/provider/notifications.dart';
 import 'package:syt/tripPage/data/provider/estimate_arrival.dart';
 import 'package:syt/requestRidePage/Ui/ride_request_page.dart';
 import 'package:syt/uappInitliaze/app_initialize.dart';
-import 'package:syt/universalServices/token_service.dart';
-
-const String taskName = "locationTracking";
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,13 +35,9 @@ Future<void> main() async {
 
   await Hive.openBox<AppNotification>('notifications');
   await Hive.openBox<String>('lastProcessedMessageTimestamps');
+  await Hive.openBox('user_data'); // Box para dados gerais do usuário
 
   await dotenv.load(fileName: "assets/.env");
-  Stripe.publishableKey = dotenv.env['STRIPE_PUBLISHABLE_KEY']!;
-
-  SharedPreferences prefs = await SharedPreferences.getInstance();
-
-  String? lastScreen = await _getLastScreen();
 
   runApp(
     MultiProvider(
@@ -57,7 +45,6 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => AppInitializationProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
         ChangeNotifierProvider(create: (_) => RideProviderA()),
-        ChangeNotifierProvider(create: (_) => RideProvider()),
         ChangeNotifierProvider(
           create: (_) => RideProvider(
             routeApi: TomTomRouteApi(apiKey: dotenv.env['TOMTOM_API_KEY']!),
@@ -68,8 +55,6 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => TripCodeProvider()),
         ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
         ChangeNotifierProvider(create: (_) => AnimateCamera()),
-
-        // ⭐ PROVIDERS ADICIONADOS AQUI PARA CORRIGIR O ERRO ⭐
         ChangeNotifierProvider<PassengerUnreadMessagesProvider>(
           create: (_) {
             final unread = PassengerUnreadMessagesProvider();
@@ -89,13 +74,10 @@ Future<void> main() async {
             return orchestrator;
           },
         ),
-        // ⭐ FIM DA CORREÇÃO ⭐
-
         ChangeNotifierProvider(create: (_) => PaymentProviderRevolut()),
-
         ChangeNotifierProvider(create: (_) => PayForTravelProvider()),
       ],
-      child: MyApp(lastScreen: lastScreen),
+      child: const MyApp(),
     ),
   );
 }
@@ -103,8 +85,7 @@ Future<void> main() async {
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 class MyApp extends StatefulWidget {
-  final String? lastScreen;
-  const MyApp({super.key, this.lastScreen});
+  const MyApp({super.key});
 
   @override
   _MyAppState createState() => _MyAppState();
@@ -123,16 +104,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
+    // Usa o Hive para salvar o estado do app
+    final userBox = Hive.box('user_data');
 
     if (state == AppLifecycleState.paused) {
       debugPrint("🔵 Aplicativo minimizado.");
-      prefs.setBool('isAppInBackground', true);
+      userBox.put('isAppInBackground', true);
     } else if (state == AppLifecycleState.resumed) {
       debugPrint("🟢 Aplicativo reaberto.");
-      prefs.setBool('isAppInBackground', false);
-      // A linha abaixo foi removida.
-      // await TokenService.getToken(); // ❌ REMOVA ESTA LINHA
+      userBox.put('isAppInBackground', false);
     }
   }
 
@@ -171,14 +151,4 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       },
     );
   }
-}
-
-Future<void> _saveLastScreen(String routeName) async {
-  SharedPreferences prefs = await SharedPreferences.getInstance();
-  await prefs.setString('lastScreen', routeName);
-}
-
-Future<String?> _getLastScreen() async {
-  SharedPreferences prefs = await SharedPreferences.getInstance();
-  return prefs.getString('lastScreen');
 }

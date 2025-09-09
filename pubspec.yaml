@@ -13,20 +13,14 @@ dependencies:
 
   path_provider: ^2.0.11
   google_maps_flutter: ^2.12.1
-  geocoding: ^2.0.3
-  flutter_native_splash: ^2.4.3
-  flutter_launcher_icons: ^0.14.2
-  geolocator: ^9.0.2
-  http: ^1.2.2
-  shared_preferences: ^2.3.3
+  geocoding: ^4.0.0
+  geolocator: ^14.0.2
   url_launcher: ^6.3.1
-  flutter_multi_formatter: ^2.13.0
-  permission_handler: ^11.0.0
-  flutter_dotenv: ^5.0.2
+  permission_handler: ^12.0.1
+  flutter_dotenv: ^6.0.0
   flutter_speed_dial: ^7.0.0
   dio: ^5.8.0+1
   provider: ^6.1.2
-  
   intl: ^0.20.2
   web_socket_channel: ^3.0.3
   flutter_rating_bar: ^4.0.1
@@ -34,33 +28,19 @@ dependencies:
   hive_ce: ^2.11.3
   hive_ce_flutter: ^2.3.1
   build_runner: ^2.4.15
-  hive_ce_generator: 1.8.1
+  hive_ce_generator: ^1.9.3
   flutter_local_notifications: ^19.2.1
   cupertino_icons: ^1.0.8
-  sim_card_info: ^1.0.2
   flutter_secure_storage: ^9.2.4
   brasil_fields: ^1.18.0
-  flutter_stripe: ^11.5.0
-  webview_flutter: ^4.13.0
+  flutter_inappwebview: ^6.1.5
   
-flutter_native_splash:
-  color: "#0a488c"
-  image: assets/app/splash.png
-  android: true
-
-flutter_launcher_icons:
-  image_path: "assets/icons/icon.png"
-  ios: true
-  remove_alpha_ios: true
-  android: "launcher_icon"
-  adaptive_icon_background: "#422DB9FF"
-  adaptive_icon_foreground: "assets/icons/icon-android.png"
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
-  flutter_lints: ^4.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true

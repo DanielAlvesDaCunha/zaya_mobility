@@ -1,8 +1,7 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:syt/drawer/data/service/account_service.dart';
@@ -28,8 +27,10 @@ class UserPhotoService {
       final photoUrl = info?['driver_photo'] as String?;
       if (photoUrl == null || photoUrl.isEmpty) return null;
 
-      final prefs = await SharedPreferences.getInstance();
-      final cachedPath = prefs.getString('user_photo_local_path');
+      // Substituído SharedPreferences por Hive
+      final userBox = Hive.box('user_data');
+      final cachedPath = userBox.get('user_photo_local_path') as String?;
+
       if (cachedPath != null && await File(cachedPath).exists()) {
         return FileImage(File(cachedPath));
       }
@@ -44,7 +45,8 @@ class UserPhotoService {
       }
 
       final file = await _downloadAndCache(downloadUrl, photoUrl);
-      await prefs.setString('user_photo_local_path', file.path);
+      // Salva o caminho no Hive
+      await userBox.put('user_photo_local_path', file.path);
       return FileImage(file);
     } catch (e) {
       debugPrint('UserPhotoService erro: $e');
