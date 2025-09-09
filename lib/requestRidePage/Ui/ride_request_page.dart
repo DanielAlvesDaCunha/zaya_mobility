@@ -66,6 +66,7 @@ class _RideRequestPageState extends State<RideRequestPage>
   late double screenHeight;
   late final PassengerRequestManager _prm;
   bool _rideSearchActive = false;
+  int _sheetSessionId = 0; // <-- ADICIONE ESTA LINHA
 
   @override
   void initState() {
@@ -282,7 +283,7 @@ class _RideRequestPageState extends State<RideRequestPage>
       MotoristasProximosSheet.updateDrivers(drivers);
       return;
     }
-
+    _sheetSessionId++;
     setState(() => _isBottomSheetOpen = true);
     String? sheetResult;
     try {
@@ -292,7 +293,9 @@ class _RideRequestPageState extends State<RideRequestPage>
         logic: _logic,
         prm: _prm,
         selectedCar: widget.selectedCar,
-        passengerName: passengerName, // <-- MUDANÇA 3: Passar o Nome obtido
+        passengerName: passengerName,
+        sessionId: _sheetSessionId, 
+
         onTripAccepted: (resp) {
           if (!mounted) return;
           Navigator.pop(context, 'internal');

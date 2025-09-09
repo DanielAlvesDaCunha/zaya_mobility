@@ -21,6 +21,7 @@ class MotoristasProximosSheet extends StatefulWidget {
     required this.onTripAccepted,
     required this.onDriverRefused,
     required this.onDisconnectRide,
+    required this.sessionId,
   });
 
   final List<Map<String, dynamic>> drivers;
@@ -31,7 +32,7 @@ class MotoristasProximosSheet extends StatefulWidget {
   final TripAcceptedCallback onTripAccepted;
   final DriverRefusedCallback onDriverRefused;
   final Future<void> Function() onDisconnectRide;
-
+  final int sessionId;
   static bool _isSheetOpen = false;
   static final _sheetKey = GlobalKey<_MotoristasProximosSheetState>();
   static bool isCurrentlyOpen() => _isSheetOpen;
@@ -46,6 +47,8 @@ class MotoristasProximosSheet extends StatefulWidget {
     required TripAcceptedCallback onTripAccepted,
     required DriverRefusedCallback onDriverRefused,
     required Future<void> Function() onDisconnectRide,
+    required int sessionId, // <-- ADICIONE ESTE PARÂMETRO
+
   }) async {
     if (_isSheetOpen) return null;
     _isSheetOpen = true;
@@ -69,6 +72,7 @@ class MotoristasProximosSheet extends StatefulWidget {
         onTripAccepted: onTripAccepted,
         onDriverRefused: onDriverRefused,
         onDisconnectRide: onDisconnectRide,
+        sessionId: sessionId,
       ),
     );
 
@@ -108,6 +112,22 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     });
   }
 
+  @override
+  void didUpdateWidget(MotoristasProximosSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Se o ID da sessão mudou, é uma nova abertura da tela.
+    // Então, reiniciamos o estado de seleção para garantir que tudo comece do zero.
+    if (widget.sessionId != oldWidget.sessionId) {
+      setState(() {
+        _isChoosing = false;
+        _currentlySelectedDriverId = null;
+        _driverDisplayingRefusalStateId = null;
+        _refusalDisplayTimer?.cancel();
+      });
+      // E também atualizamos a lista de motoristas para a mais recente.
+      _updateAndRefreshDriversList(widget.drivers);
+    }
+  }
   @override
   void dispose() {
     _refusalDisplayTimer?.cancel();
