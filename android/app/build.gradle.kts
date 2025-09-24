@@ -1,4 +1,5 @@
-import org.gradle.api.JavaVersion
+import java.util.Properties
+import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
@@ -6,10 +7,27 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Parte 1: Código para carregar as informações da chave (SINTAXE KOTLIN)
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
 android {
     namespace = "com.syt.sytt_novo"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "27.0.12077973"
+
+    // Parte 2: Bloco de configuração de assinatura (SINTAXE KOTLIN)
+    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String
+            keyPassword = keystoreProperties["keyPassword"] as String
+            storeFile = file(keystoreProperties["storeFile"] as String)
+            storePassword = keystoreProperties["storePassword"] as String
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -30,14 +48,16 @@ android {
     }
 
     buildTypes {
-        release {
+        getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug") // Lembre-se de trocar para sua chave de release
+            
+            // Parte 3: Linha para usar a chave de release (SINTAXE KOTLIN)
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
