@@ -279,10 +279,7 @@ class _RideRequestPageState extends State<RideRequestPage>
     }
 
     if (!mounted) return;
-    if (_isBottomSheetOpen && MotoristasProximosSheet.isCurrentlyOpen()) {
-      MotoristasProximosSheet.updateDrivers(drivers);
-      return;
-    }
+    // APAGUE O BLOCO IF QUE ESTAVA AQUI
     _sheetSessionId++;
     setState(() => _isBottomSheetOpen = true);
     String? sheetResult;

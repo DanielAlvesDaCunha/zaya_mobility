@@ -8,7 +8,6 @@ import 'package:syt/universalWidgets/GradientButtonLess.dart';
 
 typedef DriverRefusedCallback = void Function();
 typedef TripAcceptedCallback = void Function(Map<String, dynamic> resp);
-typedef DialogActionCallback = void Function(BuildContext dialogCtx);
 
 class MotoristasProximosSheet extends StatefulWidget {
   const MotoristasProximosSheet({
@@ -17,7 +16,7 @@ class MotoristasProximosSheet extends StatefulWidget {
     required this.logic,
     required this.prm,
     required this.selectedCar,
-    required this.passengerName, // <-- MUDANÇA: de Id para Name
+    required this.passengerName,
     required this.onTripAccepted,
     required this.onDriverRefused,
     required this.onDisconnectRide,
@@ -28,14 +27,11 @@ class MotoristasProximosSheet extends StatefulWidget {
   final RideRequestLogic logic;
   final PassengerRequestManager prm;
   final String selectedCar;
-  final String passengerName; // <-- MUDANÇA: de int para String
+  final String passengerName;
   final TripAcceptedCallback onTripAccepted;
   final DriverRefusedCallback onDriverRefused;
   final Future<void> Function() onDisconnectRide;
   final int sessionId;
-  static bool _isSheetOpen = false;
-  static final _sheetKey = GlobalKey<_MotoristasProximosSheetState>();
-  static bool isCurrentlyOpen() => _isSheetOpen;
 
   static Future<String?> show(
     BuildContext context, {
@@ -43,16 +39,14 @@ class MotoristasProximosSheet extends StatefulWidget {
     required RideRequestLogic logic,
     required PassengerRequestManager prm,
     required String selectedCar,
-    required String passengerName, // <-- MUDANÇA: de Id para Name
+    required String passengerName,
     required TripAcceptedCallback onTripAccepted,
     required DriverRefusedCallback onDriverRefused,
     required Future<void> Function() onDisconnectRide,
-    required int sessionId, // <-- ADICIONE ESTE PARÂMETRO
-
+    required int sessionId,
   }) async {
-    if (_isSheetOpen) return null;
-    _isSheetOpen = true;
-
+    // A lógica para evitar múltiplas aberturas agora é de responsabilidade
+    // da tela que chama este método (RideRequestPage já faz isso com a flag `_isBottomSheetOpen`).
     final String? result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -63,12 +57,12 @@ class MotoristasProximosSheet extends StatefulWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (_) => MotoristasProximosSheet(
-        key: _sheetKey,
+        // A GlobalKey estática foi removida para corrigir o erro.
         drivers: drivers,
         logic: logic,
         prm: prm,
         selectedCar: selectedCar,
-        passengerName: passengerName, // <-- MUDANÇA: de Id para Name
+        passengerName: passengerName,
         onTripAccepted: onTripAccepted,
         onDriverRefused: onDriverRefused,
         onDisconnectRide: onDisconnectRide,
@@ -76,12 +70,7 @@ class MotoristasProximosSheet extends StatefulWidget {
       ),
     );
 
-    _isSheetOpen = false;
     return result;
-  }
-
-  static void updateDrivers(List<Map<String, dynamic>> list) {
-    _sheetKey.currentState?._updateAndRefreshDriversList(list);
   }
 
   @override
@@ -90,7 +79,6 @@ class MotoristasProximosSheet extends StatefulWidget {
 }
 
 class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
-  // ... (código do State sem alterações até ao _handleSelect)
   bool _isChoosing = false;
   int? _currentlySelectedDriverId;
   List<Map<String, dynamic>> _allDriversMasterList = [];
@@ -105,18 +93,13 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     super.initState();
     _allDriversMasterList = List.from(widget.drivers);
     _refreshVisibleDrivers();
-    UserPhotoService.getUserPhotoProvider().then((img) {
-      if (img != null && mounted) {
-        setState(() => avatar = img);
-      }
-    });
+    // Carrega o avatar uma vez. (Não precisa estar aqui se a foto for por motorista)
+    // Se cada motorista tem sua foto, a lógica no `FutureBuilder` já é suficiente.
   }
 
   @override
   void didUpdateWidget(MotoristasProximosSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Se o ID da sessão mudou, é uma nova abertura da tela.
-    // Então, reiniciamos o estado de seleção para garantir que tudo comece do zero.
     if (widget.sessionId != oldWidget.sessionId) {
       setState(() {
         _isChoosing = false;
@@ -124,10 +107,10 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
         _driverDisplayingRefusalStateId = null;
         _refusalDisplayTimer?.cancel();
       });
-      // E também atualizamos a lista de motoristas para a mais recente.
       _updateAndRefreshDriversList(widget.drivers);
     }
   }
+
   @override
   void dispose() {
     _refusalDisplayTimer?.cancel();
@@ -136,8 +119,10 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
 
   void _updateAndRefreshDriversList(List<Map<String, dynamic>> newList) {
     if (!mounted) return;
-    _allDriversMasterList = List.from(newList);
-    _refreshVisibleDrivers();
+    setState(() {
+      _allDriversMasterList = List.from(newList);
+      _refreshVisibleDrivers();
+    });
   }
 
   void _refreshVisibleDrivers() {
@@ -162,7 +147,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     });
   }
 
-
   Future<void> _handleSelect(int driverId) async {
     if (_isChoosing || _driverDisplayingRefusalStateId != null) return;
     _refusalDisplayTimer?.cancel();
@@ -185,7 +169,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
 
     widget.prm.confirmDriver(
       driverId: driverId,
-      passengerName: widget.passengerName, // <-- MUDANÇA: Usando o Nome do widget
+      passengerName: widget.passengerName,
       origin: origin,
       destination: destination,
       vehicleCategory: widget.selectedCar,
@@ -200,8 +184,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
             widget.onTripAccepted(resp);
             break;
           case PassengerStatus.searching:
-            // ⭐ CORREÇÃO APLICADA AQUI ⭐
-            // Atualiza a lista de motoristas com a resposta do servidor
             if (resp['passenger']?['available_drivers'] != null) {
               final newDrivers = (resp['passenger']['available_drivers'] as List)
                   .cast<Map<String, dynamic>>();
@@ -248,7 +230,7 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
       onError: (error) async {
         if (!mounted) return;
         _refusalDisplayTimer?.cancel();
-        print(
+        debugPrint(
             "Erro ao confirmar motorista (ID: $_currentlySelectedDriverId): $error");
         setState(() {
           _isChoosing = false;
@@ -264,7 +246,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
     );
   }
 
-  // ... (resto do código do State sem alterações)
   bool _isSaldoPopupOpen = false;
   Future<void> _showSaldoPopup(BuildContext ctx) async {
     if (_isSaldoPopupOpen || !mounted) return;
@@ -322,7 +303,6 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               final dist = distanceValue / 1000;
               final bool isThisDriverSelectedForLoading = _currentlySelectedDriverId == driverId && _isChoosing;
               final bool isThisDriverDisplayingRefusal = _driverDisplayingRefusalStateId == driverId;
-              
               final bool isOnAnotherTrip = d['is_on_another_trip'] ?? false;
 
               Widget trailingWidget;
@@ -350,33 +330,29 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               }
               return ListTile(
                 leading: FutureBuilder<ImageProvider?>(
-                  future: UserPhotoService.getUserPhotoProviderByUrl(
-                      d['driver_photo']),
+                  future: UserPhotoService.getUserPhotoProviderByUrl(d['driver_photo']),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.done &&
                         !snapshot.hasError &&
                         snapshot.data != null) {
-                      // ▼▼▼ CORREÇÃO APLICADA AQUI ▼▼▼
                       return Container(
-                        width: size.width * 0.24, // O dobro do raio
-                        height: size.width * 0.24,
+                        width: size.width * 0.15,
+                        height: size.width * 0.15,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Colors.grey.shade200, // Cor de fundo
+                          color: Colors.grey.shade200,
                           image: DecorationImage(
-                            fit: BoxFit
-                                .contain, // Garante que a imagem caiba toda
+                            fit: BoxFit.cover,
                             image: snapshot.data!,
                           ),
                         ),
                       );
-                      // ▲▲▲ FIM DA CORREÇÃO ▲▲▲
                     }
                     return CircleAvatar(
-                      radius: size.width * 0.12,
+                      radius: size.width * 0.075,
                       backgroundColor: Colors.blueGrey,
                       child: Icon(Icons.person,
-                          size: size.width * 0.12, color: Colors.white),
+                          size: size.width * 0.08, color: Colors.white),
                     );
                   },
                 ),
@@ -402,8 +378,8 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                         ),
                     ]),
                 trailing: SizedBox(
-                    width: size.width * .3,
-                    height: size.height * .06,
+                    width: size.width * .25,
+                    height: size.height * .05,
                     child: Center(child: trailingWidget)),
               );
             },
