@@ -166,4 +166,84 @@ class NotificationService {
   static Future<void> cancelAllNotifications() async {
     await _notificationsPlugin.cancelAll();
   }
+
+  /// Mostra uma notificação persistente durante a busca de motorista
+  /// ID fixo: 9999 para busca de motorista
+  static Future<void> showSearchingDriverNotification() async {
+    const int searchNotificationId = 9999;
+
+    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      'driver_search',
+      'Busca de Motorista',
+      channelDescription: 'Notificação durante a busca de motorista',
+      importance: Importance.low, // Baixa para não fazer barulho
+      priority: Priority.low,
+      ongoing: true, // Notificação persistente (não pode ser deslizada)
+      autoCancel: false, // Não cancela automaticamente ao tocar
+      playSound: false, // Sem som
+      showProgress: true, // Mostra barra de progresso indeterminada
+      indeterminate: true, // Progresso indeterminado (animação giratória)
+    );
+
+    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: false,
+      presentSound: false,
+    );
+
+    const NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+
+    await _notificationsPlugin.show(
+      searchNotificationId,
+      'Procurando motorista',
+      'Aguarde enquanto procuramos um motorista disponível...',
+      notificationDetails,
+      payload: 'searching_driver',
+    );
+  }
+
+  /// Atualiza a notificação quando motoristas são encontrados
+  static Future<void> showDriversFoundNotification({required int driversCount}) async {
+    const int searchNotificationId = 9999;
+
+    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      'driver_search',
+      'Busca de Motorista',
+      channelDescription: 'Notificação durante a busca de motorista',
+      importance: Importance.high, // Alta para fazer som
+      priority: Priority.high,
+      ongoing: false, // Pode ser deslizada
+      autoCancel: true, // Cancela ao tocar
+      playSound: true, // Com som
+      showProgress: false,
+    );
+
+    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    );
+
+    const NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+
+    await _notificationsPlugin.show(
+      searchNotificationId,
+      'Motorista${driversCount > 1 ? 's' : ''} encontrado${driversCount > 1 ? 's' : ''}! 🎉',
+      'Encontramos $driversCount motorista${driversCount > 1 ? 's' : ''} disponível${driversCount > 1 ? 'veis' : ''}. Toque para visualizar.',
+      notificationDetails,
+      payload: 'drivers_found',
+    );
+  }
+
+  /// Cancela a notificação de busca de motorista
+  static Future<void> cancelSearchingDriverNotification() async {
+    const int searchNotificationId = 9999;
+    await _notificationsPlugin.cancel(searchNotificationId);
+  }
 }

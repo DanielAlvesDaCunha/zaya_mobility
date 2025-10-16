@@ -21,6 +21,7 @@ class MotoristasProximosSheet extends StatefulWidget {
     required this.onDriverRefused,
     required this.onDisconnectRide,
     required this.sessionId,
+    this.estimatedPrice,
   });
 
   final List<Map<String, dynamic>> drivers;
@@ -32,6 +33,7 @@ class MotoristasProximosSheet extends StatefulWidget {
   final DriverRefusedCallback onDriverRefused;
   final Future<void> Function() onDisconnectRide;
   final int sessionId;
+  final double? estimatedPrice;
 
   static Future<String?> show(
     BuildContext context, {
@@ -44,6 +46,7 @@ class MotoristasProximosSheet extends StatefulWidget {
     required DriverRefusedCallback onDriverRefused,
     required Future<void> Function() onDisconnectRide,
     required int sessionId,
+    double? estimatedPrice,
   }) async {
     // A lógica para evitar múltiplas aberturas agora é de responsabilidade
     // da tela que chama este método (RideRequestPage já faz isso com a flag `_isBottomSheetOpen`).
@@ -67,6 +70,7 @@ class MotoristasProximosSheet extends StatefulWidget {
         onDriverRefused: onDriverRefused,
         onDisconnectRide: onDisconnectRide,
         sessionId: sessionId,
+        estimatedPrice: estimatedPrice,
       ),
     );
 
@@ -305,6 +309,15 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
               final bool isThisDriverDisplayingRefusal = _driverDisplayingRefusalStateId == driverId;
               final bool isOnAnotherTrip = d['is_on_another_trip'] ?? false;
 
+              // Calcula o cashback se o preço estimado for maior que o preço do motorista
+              double? cashbackValue;
+              if (widget.estimatedPrice != null && travelPriceValue > 0) {
+                final difference = widget.estimatedPrice! - travelPriceValue;
+                if (difference > 0) {
+                  cashbackValue = difference;
+                }
+              }
+
               Widget trailingWidget;
               if (isThisDriverSelectedForLoading) {
                 trailingWidget = const Center(
@@ -363,6 +376,18 @@ class _MotoristasProximosSheetState extends State<MotoristasProximosSheet> {
                     children: [
                       Text('Distância: ${dist.toStringAsFixed(1)} km'),
                       Text('Preço: € ${travelPriceValue.toStringAsFixed(2)}'),
+                      if (cashbackValue != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4.0),
+                          child: Text(
+                            '🎉 Cashback: € ${cashbackValue.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF00C853), // Verde sucesso
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       Text(
                           'Veículo: ${d['vehicle']?['license_plate'] ?? 'N/A'} — ${d['vehicle']?['model'] ?? ''} (${d['vehicle']?['color'] ?? ''})'),
                       if (isOnAnotherTrip)

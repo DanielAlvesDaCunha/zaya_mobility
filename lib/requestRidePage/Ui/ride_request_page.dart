@@ -20,6 +20,7 @@ import 'package:syt/requestRidePage/data/provider/funcs/insertPassenger/passenge
 import 'package:syt/tripPage/Ui/tripPage/trip_page.dart';
 import 'package:syt/universalServices/token_service.dart';
 import 'package:syt/universalWidgets/GradientButton.dart';
+import 'package:syt/notifications/Ui/notifications.dart' as notifications;
 
 class RideRequestPage extends StatefulWidget {
   final String selectedCar;
@@ -278,6 +279,10 @@ class _RideRequestPageState extends State<RideRequestPage>
       return;
     }
 
+    // <-- MUDANÇA 3: Obter o preço estimado do PayForTravelProvider
+    final payProvider = Provider.of<PayForTravelProvider>(context, listen: false);
+    final double? estimatedPrice = payProvider.estimatedPrice;
+
     if (!mounted) return;
     // APAGUE O BLOCO IF QUE ESTAVA AQUI
     _sheetSessionId++;
@@ -291,7 +296,8 @@ class _RideRequestPageState extends State<RideRequestPage>
         prm: _prm,
         selectedCar: widget.selectedCar,
         passengerName: passengerName,
-        sessionId: _sheetSessionId, 
+        sessionId: _sheetSessionId,
+        estimatedPrice: estimatedPrice, // <-- PASSA O PREÇO ESTIMADO
 
         onTripAccepted: (resp) {
           if (!mounted) return;
@@ -377,6 +383,10 @@ void _navigateToTripPage(Map<String, dynamic> response) {
     _locationUpdateTimer = null;
     waitingTimer?.cancel();
     waitingTimer = null;
+
+    // Cancela a notificação de busca ao desconectar
+    await notifications.NotificationService.cancelSearchingDriverNotification();
+
     if (mounted) {
       Provider.of<PayForTravelProvider>(context, listen: false).resetState();
     }
@@ -460,22 +470,33 @@ void _navigateToTripPage(Map<String, dynamic> response) {
                 : PaymentActionFooter(
                     areLocationsReady: _areLocationsReady,
                     selectedCar: widget.selectedCar,
-                    onPaymentConfirmed: () {
+                    onPaymentConfirmed: () async {
                       if (!mounted) return;
                       final rideProvider = Provider.of<RideProvider>(context, listen: false);
                       setState(() { isRequestingRide = true; currentStep = 1; });
+
+                      // Mostra notificação persistente de busca
+                      await notifications.NotificationService.showSearchingDriverNotification();
+
                       _prm.startSearching(
                         origin: rideProvider.originPosition!,
                         destination: rideProvider.destinationPosition!,
                         vehicleCategory: widget.selectedCar,
-                        onDriversFound: (drivers) {
+                        onDriversFound: (drivers) async {
                           if (!mounted) return;
                           _logic.originPosition = rideProvider.originPosition;
                           _logic.destinationPosition = rideProvider.destinationPosition;
                           setState(() => currentStep = 2);
+
+                          // Atualiza notificação informando que encontrou motoristas
+                          await notifications.NotificationService.showDriversFoundNotification(driversCount: drivers.length);
+
                           _exibirMotoristasProximos(drivers);
                         },
-                        onError: (err) {
+                        onError: (err) async {
+                          if (!mounted) return;
+                          // Cancela notificação em caso de erro
+                          await notifications.NotificationService.cancelSearchingDriverNotification();
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Ocorreu um erro: ${err.toString()}")));
                           _disconnectRide();
