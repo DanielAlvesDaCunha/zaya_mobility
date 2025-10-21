@@ -133,13 +133,27 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   Future<void> _checkPendingReview() async {
     final pendingId = await ReviewService.fetchPendingTravelId();
     debugPrint('pendingId recebido: $pendingId');
-    if (pendingId != null && mounted) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ReviewPage(travelId: pendingId),
-        ),
-      );
+
+    if (pendingId == null || !mounted) return;
+
+    // Verifica se já mostramos a tela de avaliação para esta viagem
+    final box = await Hive.openBox('review_prompts_shown');
+    final alreadyShown = box.get('travel_$pendingId', defaultValue: false);
+
+    if (!alreadyShown) {
+      // Marca que já mostramos a tela de avaliação para esta viagem
+      await box.put('travel_$pendingId', true);
+
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReviewPage(travelId: pendingId),
+          ),
+        );
+      }
+    } else {
+      debugPrint('[PassengerHomeScreen] Tela de avaliação já foi mostrada para travel_id: $pendingId');
     }
   }
 

@@ -10,6 +10,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:syt/feature/chat/Ui/chat.dart';
@@ -93,9 +94,9 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
   int? _travelId;
 
-  late final DateTime _openedAt;
+  late final DateTime _requestCreatedAt;
   DateTime? _chatExpiresAt;
-  
+
   late PassengerUnreadMessagesProvider _unreadProvider;
   late ChatProvider _chatProvider;
 
@@ -104,13 +105,13 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    
+
     _isQueued = widget.isQueuedInitially;
 
     _loadDriverAvatar();
     _currentDriverLocation = widget.driverLocation;
     _driverLocation = widget.driverLocation;
-    _openedAt = DateTime.now();
+    _loadOrCreateRequestTimestamp();
 
     _initializeCarIcon();
     _initializeCirclesAndRoutes();
@@ -338,7 +339,12 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
         if (statusResponse['in_trip'] != true) {
           _locationTimer?.cancel();
           final bool travelFinished = statusResponse['travel_is_finished'] == true;
+
           if (travelFinished && _travelId != null) {
+            // Marca que devemos mostrar a tela de avaliação UMA VEZ
+            final box = await Hive.openBox('review_prompts_shown');
+            await box.put('travel_$_travelId', false); // Reseta para mostrar novamente
+
             Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => ReviewPage(travelId: _travelId!)), (route) => false);
           } else {
             Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const PassengerHomeScreen()), (route) => false);
@@ -378,6 +384,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 _travelId = idFromResponse as int;
                 TripChatManager.travelId = _travelId!;
                 _chatProvider.init(_travelId!);
+                _saveRequestTimestamp(); // Salva o timestamp quando receber travel_id
               }
             }
             if (passengerData['code'] != null) {
@@ -488,6 +495,32 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     _driverNearTimer?.cancel();
     _driverNearTimer = null;
     if(mounted) setState(() => _countdownSeconds = 0);
+  }
+
+  Future<void> _loadOrCreateRequestTimestamp() async {
+    final box = await Hive.openBox('trip_request_timestamps');
+
+    // Se já existe um timestamp salvo para esta viagem, usa ele
+    if (_travelId != null) {
+      final saved = box.get('travel_${_travelId}_created_at');
+      if (saved != null) {
+        _requestCreatedAt = DateTime.parse(saved as String);
+        debugPrint('[TripPage] Timestamp recuperado: $_requestCreatedAt para travel_id: $_travelId');
+        return;
+      }
+    }
+
+    // Senão, cria um novo timestamp e salva
+    _requestCreatedAt = DateTime.now();
+    debugPrint('[TripPage] Novo timestamp criado: $_requestCreatedAt');
+  }
+
+  Future<void> _saveRequestTimestamp() async {
+    if (_travelId == null) return;
+
+    final box = await Hive.openBox('trip_request_timestamps');
+    await box.put('travel_${_travelId}_created_at', _requestCreatedAt.toIso8601String());
+    debugPrint('[TripPage] Timestamp salvo: $_requestCreatedAt para travel_id: $_travelId');
   }
 
   Future<void> _loadDriverAvatar() async {
@@ -699,7 +732,7 @@ Container(
         backgroundColor: const Color.fromARGB(255, 156, 42, 42),
         label: 'Cancelar Corrida',
         onTap: () async {
-          final ok = await CancelRideDialog.show(context: context, createdAt: _openedAt);
+          final ok = await CancelRideDialog.show(context: context, createdAt: _requestCreatedAt);
           if (ok) _cancelRide();
         },
       );

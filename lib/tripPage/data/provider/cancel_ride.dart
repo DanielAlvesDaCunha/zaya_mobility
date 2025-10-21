@@ -5,21 +5,25 @@ class CancelRideDialog {
   /// Exibe o pop-up e devolve `true` se o usuário confirmar.
   ///
   /// * [createdAt] – instante em que a `TripPage` foi aberta
-  /// * [feeAfter]  – duração em minutos após a qual passa a existir taxa
-  /// * [feeAmount] – valor da taxa em reais
+  /// * [feeAfter]  – duração em minutos após a qual passa a existir taxa (padrão: 4 minutos)
   static Future<bool> show({
     required BuildContext context,
     required DateTime createdAt,
-    int feeAfter = 5,
+    int feeAfter = 4,
   }) async {
-    final bool chargeFee =
-        DateTime.now().difference(createdAt).inMinutes >= feeAfter;
+    final int minutesSinceRequest = DateTime.now().difference(createdAt).inMinutes;
+
+    // Regra a: Até 4 minutos - sem custos
+    // Regra b: Após 4 minutos - tarifa mínima
+    final bool chargeFee = minutesSinceRequest >= feeAfter;
 
     final String content = chargeFee
         ? 'A solicitação tem mais de $feeAfter minutos.\n'
-            'Ao cancelar agora será cobrada uma **taxa mínima** para '
+            'Ao cancelar agora será cobrada a tarifa mínima para '
             'compensar o motorista.\n\nDeseja continuar?'
-        : 'Tem certeza de que deseja cancelar a corrida?';
+        : 'Tem certeza de que deseja cancelar a corrida?\n\n'
+            'O cancelamento é gratuito nos primeiros $feeAfter minutos.';
+
     final result = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
