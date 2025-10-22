@@ -94,7 +94,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
   int? _travelId;
 
-  late final DateTime _requestCreatedAt;
+  DateTime? _requestCreatedAt;
   DateTime? _chatExpiresAt;
 
   late PassengerUnreadMessagesProvider _unreadProvider;
@@ -111,7 +111,6 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     _loadDriverAvatar();
     _currentDriverLocation = widget.driverLocation;
     _driverLocation = widget.driverLocation;
-    _loadOrCreateRequestTimestamp();
 
     _initializeCarIcon();
     _initializeCirclesAndRoutes();
@@ -137,6 +136,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     _travelId = widget.travelId;
     if (_travelId != null) {
       TripChatManager.travelId = _travelId!;
+      _loadOrCreateRequestTimestamp(); // Carrega o timestamp quando travelId está disponível
     }
   }
 
@@ -384,7 +384,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
                 _travelId = idFromResponse as int;
                 TripChatManager.travelId = _travelId!;
                 _chatProvider.init(_travelId!);
-                _saveRequestTimestamp(); // Salva o timestamp quando receber travel_id
+                _loadOrCreateRequestTimestamp(); // Carrega ou cria o timestamp quando receber travel_id
               }
             }
             if (passengerData['code'] != null) {
@@ -498,29 +498,35 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   }
 
   Future<void> _loadOrCreateRequestTimestamp() async {
+    if (_travelId == null) {
+      debugPrint('[TripPage] ⚠️ Tentando carregar timestamp sem travelId');
+      return;
+    }
+
     final box = await Hive.openBox('trip_request_timestamps');
 
     // Se já existe um timestamp salvo para esta viagem, usa ele
-    if (_travelId != null) {
-      final saved = box.get('travel_${_travelId}_created_at');
-      if (saved != null) {
-        _requestCreatedAt = DateTime.parse(saved as String);
-        debugPrint('[TripPage] Timestamp recuperado: $_requestCreatedAt para travel_id: $_travelId');
-        return;
-      }
+    final saved = box.get('travel_${_travelId}_created_at');
+    if (saved != null) {
+      _requestCreatedAt = DateTime.parse(saved as String);
+      debugPrint('[TripPage] ✅ Timestamp recuperado: $_requestCreatedAt para travel_id: $_travelId');
+      if (mounted) setState(() {}); // Força rebuild para atualizar UI
+      return;
     }
 
-    // Senão, cria um novo timestamp e salva
+    // Senão, cria um novo timestamp e salva imediatamente
     _requestCreatedAt = DateTime.now();
-    debugPrint('[TripPage] Novo timestamp criado: $_requestCreatedAt');
+    await box.put('travel_${_travelId}_created_at', _requestCreatedAt!.toIso8601String());
+    debugPrint('[TripPage] 🆕 Novo timestamp criado e salvo: $_requestCreatedAt para travel_id: $_travelId');
+    if (mounted) setState(() {}); // Força rebuild para atualizar UI
   }
 
   Future<void> _saveRequestTimestamp() async {
-    if (_travelId == null) return;
+    if (_travelId == null || _requestCreatedAt == null) return;
 
     final box = await Hive.openBox('trip_request_timestamps');
-    await box.put('travel_${_travelId}_created_at', _requestCreatedAt.toIso8601String());
-    debugPrint('[TripPage] Timestamp salvo: $_requestCreatedAt para travel_id: $_travelId');
+    await box.put('travel_${_travelId}_created_at', _requestCreatedAt!.toIso8601String());
+    debugPrint('[TripPage] 💾 Timestamp salvo: $_requestCreatedAt para travel_id: $_travelId');
   }
 
   Future<void> _loadDriverAvatar() async {
@@ -732,7 +738,11 @@ Container(
         backgroundColor: const Color.fromARGB(255, 156, 42, 42),
         label: 'Cancelar Corrida',
         onTap: () async {
-          final ok = await CancelRideDialog.show(context: context, createdAt: _requestCreatedAt);
+          // Se o timestamp ainda não foi carregado, usa DateTime.now() como fallback
+          final createdAt = _requestCreatedAt ?? DateTime.now();
+          debugPrint('[TripPage] Cancelamento solicitado. Timestamp usado: $createdAt (isNull: ${_requestCreatedAt == null})');
+
+          final ok = await CancelRideDialog.show(context: context, createdAt: createdAt);
           if (ok) _cancelRide();
         },
       );
