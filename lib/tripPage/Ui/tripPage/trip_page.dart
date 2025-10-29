@@ -1,17 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:syt/feature/chat/Ui/chat.dart';
 import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
@@ -21,7 +18,6 @@ import 'package:syt/notifications/data/provider/notifications_provider.dart';
 import 'package:syt/passengerHomeScreen/data/service/PassengerService.dart';
 import 'package:syt/passengerHomeScreen/Ui/PassengerHomeScreen.dart';
 import 'package:syt/reviewTrips/Ui/review_page.dart';
-import 'package:syt/tripPage/Ui/tripPage/tween.dart';
 import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/routes_trip_page.dart';
 import 'package:syt/tripPage/data/provider/cancel_ride.dart';
 import 'package:syt/tripPage/data/provider/notifications.dart';
@@ -88,6 +84,11 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   Timer? _driverNearTimer;
   bool _canCancel = true;
   double _minDriverMovement = 20.0;
+
+  // Sistema de espera extra (4 minutos)
+  bool _isWaitingExtra = false;
+  int _extraWaitSeconds = 240; // 4 minutos = 240 segundos
+  Timer? _extraWaitTimer;
 
   String? _passengerCode;
   ImageProvider? _avatar;
@@ -158,6 +159,7 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     _locationTimer?.cancel();
     _rideStatusTimer?.cancel();
     _driverNearTimer?.cancel();
+    _extraWaitTimer?.cancel();
     _driverAnimationController?.dispose();
     _blinkController.dispose();
     _unreadProvider.userLeftTripPage();
@@ -497,6 +499,89 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     if(mounted) setState(() => _countdownSeconds = 0);
   }
 
+  // Inicia a espera extra de 4 minutos
+  void _startExtraWait() {
+    _extraWaitTimer?.cancel();
+    if (!mounted) return;
+
+    setState(() {
+      _isWaitingExtra = true;
+      _extraWaitSeconds = 240; // 4 minutos
+    });
+
+    _extraWaitTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_extraWaitSeconds > 0) {
+        setState(() => _extraWaitSeconds--);
+      } else {
+        // Tempo esgotado - cancela a viagem SEM TAXA
+        timer.cancel();
+        _cancelRideWithoutFee();
+      }
+    });
+
+    debugPrint('[TripPage] 🕐 Espera extra de 4 minutos iniciada');
+  }
+
+  // Para a espera extra
+  void _stopExtraWait() {
+    _extraWaitTimer?.cancel();
+    _extraWaitTimer = null;
+    if (mounted) {
+      setState(() {
+        _isWaitingExtra = false;
+        _extraWaitSeconds = 240;
+      });
+    }
+    debugPrint('[TripPage] ⏹️ Espera extra cancelada pelo usuário');
+  }
+
+  // Cancela a viagem sem cobrança de taxa (após espera extra)
+  Future<void> _cancelRideWithoutFee() async {
+    _locationTimer?.cancel();
+    _rideStatusTimer?.cancel();
+    _extraWaitTimer?.cancel();
+
+    try {
+      await PassengerService.cancelSolicitation(
+        initialLatitude: widget.passengerLocation.latitude,
+        initialLongitude: widget.passengerLocation.longitude,
+        finalLatitude: widget.passengerDestination.latitude,
+        finalLongitude: widget.passengerDestination.longitude,
+        maxDistance: 10000,
+        travelIsCancelled: true,
+        vehicleCategory: widget.vehicleCategory,
+      );
+
+      debugPrint('[TripPage] ✅ Viagem cancelada SEM TAXA após espera extra');
+
+      // Mostra mensagem de sucesso
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Viagem cancelada sem custos após espera.'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint("[TripPage] ❌ Exceção ao cancelar a corrida: $e");
+    } finally {
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const PassengerHomeScreen()),
+          (route) => false,
+        );
+      }
+    }
+  }
+
   Future<void> _loadOrCreateRequestTimestamp() async {
     if (_travelId == null) {
       debugPrint('[TripPage] ⚠️ Tentando carregar timestamp sem travelId');
@@ -732,22 +817,69 @@ Container(
   }
 
   SpeedDialChild _buildCancelButton() {
-    if (!_driverIsNear || _countdownSeconds == 0) {
+    // Se está aguardando os 4 minutos extras, mostra contador
+    if (_isWaitingExtra) {
       return SpeedDialChild(
-        child: const Icon(Icons.cancel, color: Colors.white),
-        backgroundColor: const Color.fromARGB(255, 156, 42, 42),
-        label: 'Cancelar Corrida',
+        child: const Icon(Icons.hourglass_empty, color: Colors.white),
+        backgroundColor: Colors.orange,
+        label: 'Aguardando ${_extraWaitSeconds}s',
         onTap: () async {
-          // Se o timestamp ainda não foi carregado, usa DateTime.now() como fallback
-          final createdAt = _requestCreatedAt ?? DateTime.now();
-          debugPrint('[TripPage] Cancelamento solicitado. Timestamp usado: $createdAt (isNull: ${_requestCreatedAt == null})');
-
-          final ok = await CancelRideDialog.show(context: context, createdAt: createdAt);
-          if (ok) _cancelRide();
+          // Permite cancelar a espera e voltar ao menu de cancelamento
+          final cancel = await showDialog<bool>(
+            context: context,
+            builder: (_) => AlertDialog(
+              title: const Text('Cancelar espera?'),
+              content: const Text('Deseja cancelar a espera e voltar ao menu de cancelamento?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Não'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Sim', style: TextStyle(color: Color(0xFFc62828))),
+                ),
+              ],
+            ),
+          );
+          if (cancel == true) {
+            _stopExtraWait();
+          }
         },
       );
     }
-    return SpeedDialChild(child: const Icon(Icons.cancel, color: Colors.white), backgroundColor: Colors.grey, label: 'Aguarde $_countdownSeconds s', onTap: null);
+
+    // Se o motorista está perto e o countdown não acabou, mostra bloqueado
+    if (_driverIsNear && _countdownSeconds > 0) {
+      return SpeedDialChild(
+        child: const Icon(Icons.cancel, color: Colors.white),
+        backgroundColor: Colors.grey,
+        label: 'Aguarde $_countdownSeconds s',
+        onTap: null,
+      );
+    }
+
+    // Botão de cancelar normal (disponível)
+    return SpeedDialChild(
+      child: const Icon(Icons.cancel, color: Colors.white),
+      backgroundColor: const Color.fromARGB(255, 156, 42, 42),
+      label: 'Cancelar Corrida',
+      onTap: () async {
+        // Se o timestamp ainda não foi carregado, usa DateTime.now() como fallback
+        final createdAt = _requestCreatedAt ?? DateTime.now();
+        debugPrint('[TripPage] Cancelamento solicitado. Timestamp usado: $createdAt (isNull: ${_requestCreatedAt == null})');
+
+        final result = await CancelRideDialog.show(context: context, createdAt: createdAt);
+
+        if (result['confirmed'] == true) {
+          // Usuário confirmou o cancelamento
+          _cancelRide();
+        } else if (result['waitExtra'] == true) {
+          // Usuário escolheu esperar 4 minutos extras
+          _startExtraWait();
+        }
+      },
+    );
   }
 
   Widget _buildSpeedDialMenu(Size size) {
@@ -815,6 +947,7 @@ Container(
             },
           ),
           SpeedDialChild(child: const Icon(Icons.support_agent, color: Colors.white), backgroundColor: const Color(0xFF4dd0e1), label: 'Emergência', onTap: () => debugPrint('Emergência acionada')),
+          // Regra 3: Só permite cancelar se currentStep != 5 (antes de entregar o PIN)
           if (currentStep == 4) _buildCancelButton(),
         ],
       ),
