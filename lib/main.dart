@@ -92,6 +92,12 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  // Otimização: ThemeData criado uma única vez
+  static final ThemeData _sytAppTheme = ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+    useMaterial3: true,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -118,36 +124,33 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final appInit = context.watch<AppInitializationProvider>();
+    // Otimizado: Selector só reconstrói quando isInitialized muda
+    return Selector<AppInitializationProvider, bool>(
+      selector: (_, provider) => provider.isInitialized,
+      builder: (context, isInitialized, child) {
+        if (!isInitialized) {
+          return MaterialApp(
+            theme: _sytAppTheme,
+            home: const EnterScreen(),
+          );
+        }
 
-    final sytAppTheme = ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Colors.blue,
-      ),
-      useMaterial3: true,
-    );
-
-    if (!appInit.isInitialized) {
-      return MaterialApp(
-        theme: sytAppTheme,
-        home: const EnterScreen(),
-      );
-    }
-
-    return MaterialApp(
-      navigatorKey: navigatorKey,
-      debugShowCheckedModeBanner: false,
-      title: 'SYT',
-      theme: sytAppTheme,
-      home: const EnterScreen(),
-      routes: {
-        '/login': (context) => const LoginPassenger(),
-        '/rideRequest': (context) => RideRequestPage(
-              selectedCar: 'default',
-              originCoordinates: const LatLng(0, 0),
-              destinationCoordinates: const LatLng(0, 0),
-            ),
-        '/paymentScreen': (context) => const PaymentScreenRevolut(),
+        return MaterialApp(
+          navigatorKey: navigatorKey,
+          debugShowCheckedModeBanner: false,
+          title: 'SYT',
+          theme: _sytAppTheme,
+          home: const EnterScreen(),
+          routes: {
+            '/login': (context) => const LoginPassenger(),
+            '/rideRequest': (context) => RideRequestPage(
+                  selectedCar: 'default',
+                  originCoordinates: const LatLng(0, 0),
+                  destinationCoordinates: const LatLng(0, 0),
+                ),
+            '/paymentScreen': (context) => const PaymentScreenRevolut(),
+          },
+        );
       },
     );
   }

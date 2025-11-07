@@ -43,9 +43,10 @@ class CancelRideDialog {
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Cancelar corrida'),
-        content: Text(
-          'Tem certeza de que deseja cancelar a corrida?\n\n'
-          'O cancelamento é gratuito nos primeiros $feeAfter minutos.',
+        content: const Text(
+          'Deseja cancelar esta corrida?\n\n'
+          'O motorista já está a caminho.\n\n'
+          'Cancelamentos frequentes podem afetar sua avaliação.',
         ),
         actions: [
           TextButton(
@@ -55,7 +56,7 @@ class CancelRideDialog {
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: const Text(
-              'Sim',
+              'Sim, cancelar',
               style: TextStyle(color: Color(0xFFc62828)),
             ),
           ),

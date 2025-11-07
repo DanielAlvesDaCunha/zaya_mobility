@@ -96,6 +96,13 @@ class PaymentScreenRevolut extends StatelessWidget {
               // Cards de recarga
               Column(
                 children: [
+                  _buildRevolutTopUpContainer(
+                    context,
+                    amount: 1,
+                    // <-- MUDANÇA: Passamos o 'context' para a função topUp.
+                    onPressed: () => paymentProvider.topUp(context, 1),
+                  ),
+                  SizedBox(height: screenHeight * 0.02),
                   // 10€
                   _buildRevolutTopUpContainer(
                     context,

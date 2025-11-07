@@ -118,12 +118,13 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     _fetchStreetNames();
     _startDriverPolling();
 
+    // Otimizado: Animação mais rápida e suave para reduzir rebuilds
     _blinkController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 3),
+      duration: const Duration(milliseconds: 1500), // Reduzido de 3s para 1.5s
     )..repeat(reverse: true);
 
-    _opacityAnimation = Tween<double>(begin: 1.0, end: 0.4).animate(
+    _opacityAnimation = Tween<double>(begin: 1.0, end: 0.5).animate(
       CurvedAnimation(
         parent: _blinkController,
         curve: Curves.easeInOut,
@@ -370,47 +371,55 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
 
         if (passengerData == null) return;
 
+        // Otimização: Verifica se precisa atualizar antes de chamar setState
+        bool needsUpdate = false;
+
         final bool isNowQueued = passengerData['queued'] ?? false;
         if (_isQueued != isNowQueued) {
-          setState(() {
-            _isQueued = isNowQueued;
-            if (!isNowQueued) _drawFullRoute();
-          });
+          _isQueued = isNowQueued;
+          if (!isNowQueued) _drawFullRoute();
+          needsUpdate = true;
         }
 
-        if (mounted) {
-          setState(() {
-            if (_travelId == null) {
-              final idFromResponse = passengerData['travel_id'] ?? response['travel_id'];
-              if (idFromResponse != null) {
-                _travelId = idFromResponse as int;
-                TripChatManager.travelId = _travelId!;
-                _chatProvider.init(_travelId!);
-                _loadOrCreateRequestTimestamp(); // Carrega ou cria o timestamp quando receber travel_id
-              }
-            }
-            if (passengerData['code'] != null) {
-              _passengerCode = passengerData['code'].toString();
-            }
+        if (_travelId == null) {
+          final idFromResponse = passengerData['travel_id'] ?? response['travel_id'];
+          if (idFromResponse != null) {
+            _travelId = idFromResponse as int;
+            TripChatManager.travelId = _travelId!;
+            _chatProvider.init(_travelId!);
+            _loadOrCreateRequestTimestamp();
+            needsUpdate = true;
+          }
+        }
 
-            if (passengerData['passenger_was_picked_up'] == true && currentStep < 5) {
-              currentStep = 5;
+        if (passengerData['code'] != null && _passengerCode != passengerData['code'].toString()) {
+          _passengerCode = passengerData['code'].toString();
+          needsUpdate = true;
+        }
+
+        if (passengerData['passenger_was_picked_up'] == true && currentStep < 5) {
+          currentStep = 5;
+          needsUpdate = true;
+        }
+
+        if (driverData != null) {
+          final newLoc = LatLng(driverData['latitude'], driverData['longitude']);
+          if (_driverLocation == null || _hasDriverMovedByDistance(_driverLocation!, newLoc)) {
+            _driverLocation = newLoc;
+            _updateDriverMarker();
+            _updateEstimatedArrivalTime();
+            if (_lastRouteOrigin == null || calculateDistance(_lastRouteOrigin!, newLoc) >= 20) {
+              _lastRouteOrigin = newLoc;
+              _drawFullRoute();
             }
-            
-            if (driverData != null) {
-              final newLoc = LatLng(driverData['latitude'], driverData['longitude']);
-              if (_driverLocation == null || _hasDriverMovedByDistance(_driverLocation!, newLoc)) {
-                _driverLocation = newLoc;
-                _updateDriverMarker();
-                _updateEstimatedArrivalTime();
-                if (_lastRouteOrigin == null || calculateDistance(_lastRouteOrigin!, newLoc) >= 20) {
-                  _lastRouteOrigin = newLoc;
-                  _drawFullRoute();
-                }
-              }
-              _checkDriverDistance(newLoc, widget.passengerLocation);
-            }
-          });
+            needsUpdate = true;
+          }
+          _checkDriverDistance(newLoc, widget.passengerLocation);
+        }
+
+        // Só chama setState se algo realmente mudou
+        if (mounted && needsUpdate) {
+          setState(() {});
         }
       } catch (e) {
         if (e.toString().contains('Token JWT não encontrado')) {
@@ -627,19 +636,22 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
     return WillPopScope(
       onWillPop: () async => false,
       child: Scaffold(
+        resizeToAvoidBottomInset: false, // Evita resize quando teclado abre
         body: Stack(
           children: [
-            GoogleMap(
-              initialCameraPosition: CameraPosition(target: widget.passengerLocation, zoom: 15),
-              onMapCreated: (controller) {
-                _mapController = controller;
-                if (_driverLocation != null) _updateDriverMarker();
-              },
-              onCameraMoveStarted: () { if(mounted) setState(() => _autoCenter = false); },
-              myLocationEnabled: true,
-              markers: _markers,
-              circles: _circles,
-              polylines: _polylines,
+            RepaintBoundary(
+              child: GoogleMap(
+                initialCameraPosition: CameraPosition(target: widget.passengerLocation, zoom: 15),
+                onMapCreated: (controller) {
+                  _mapController = controller;
+                  if (_driverLocation != null) _updateDriverMarker();
+                },
+                onCameraMoveStarted: () { if(mounted) setState(() => _autoCenter = false); },
+                myLocationEnabled: true,
+                markers: _markers,
+                circles: _circles,
+                polylines: _polylines,
+              ),
             ),
             Positioned(bottom: 0, left: 0, right: 0, child: _buildBottomContainer(size)),
           ],
@@ -649,26 +661,26 @@ class _TripPageState extends State<TripPage> with TickerProviderStateMixin {
   }
 
   Widget _buildBottomContainer(Size size) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: size.width * 0.04, vertical: size.height * 0.02),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, -2))],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: List.generate(5, (index) {
-              final Color baseColor = index < currentStep ? Colors.blue : Colors.grey[300]!;
-              Widget indicator = Container(height: size.height * 0.0065, width: size.width * 0.16, decoration: BoxDecoration(color: baseColor, borderRadius: BorderRadius.circular(2)));
-              if (index == currentStep - 1) indicator = FadeTransition(opacity: _opacityAnimation, child: indicator);
-              return indicator;
-            }),
-          ),
+    return RepaintBoundary(
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: size.width * 0.04, vertical: size.height * 0.02),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, -2))],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Indicadores de progresso - otimizado
+            RepaintBoundary(
+              child: _StepIndicators(
+                currentStep: currentStep,
+                opacityAnimation: _opacityAnimation,
+                size: size,
+              ),
+            ),
           SizedBox(height: size.height * 0.02),
           
           if (_isQueued)
@@ -723,6 +735,7 @@ Container(
           ),
         ],
       ),
+        ),
     );
   }
 
@@ -749,10 +762,12 @@ Container(
             style: TextStyle(color: Colors.blueGrey.shade700, fontSize: size.width * 0.035),
           ),
           const SizedBox(height: 8),
-          Consumer<EstimatedArrivalProvider>(
-            builder: (context, arrivalProvider, child) {
+          // Otimizado: Selector só reconstrói quando estimatedTime muda
+          Selector<EstimatedArrivalProvider, String>(
+            selector: (_, provider) => provider.estimatedTime,
+            builder: (context, estimatedTime, child) {
               return Text(
-                "Chegada prevista: ${arrivalProvider.estimatedTime}",
+                "Chegada prevista: $estimatedTime",
                 style: TextStyle(
                   color: Colors.blueGrey.shade900,
                   fontSize: size.width * 0.038,
@@ -784,9 +799,10 @@ Container(
               ),
               const SizedBox(height: 4),
               if (isDriverArriving || isTripStarted)
-                Consumer<EstimatedArrivalProvider>(
-                  builder: (context, arrivalProvider, child) => Text(
-                    "Chegada: ${arrivalProvider.estimatedTime}",
+                Selector<EstimatedArrivalProvider, String>(
+                  selector: (_, provider) => provider.estimatedTime,
+                  builder: (context, estimatedTime, child) => Text(
+                    "Chegada: $estimatedTime",
                     style: TextStyle(fontSize: size.width * 0.035, fontWeight: FontWeight.w500, color: Colors.blueGrey),
                   ),
                 ),
@@ -883,11 +899,13 @@ Container(
   }
 
   Widget _buildSpeedDialMenu(Size size) {
-    final unreadProvider = context.watch<PassengerUnreadMessagesProvider>();
-    final int unreadMessagesForThisTrip = _travelId == null ? 0 : unreadProvider.getUnreadCountForTravel(_travelId!);
     final responsiveOffset = size.width * 0.01;
-    
-    return Container(
+
+    // Otimizado: Selector só reconstrói quando o contador de mensagens não lidas muda
+    return Selector<PassengerUnreadMessagesProvider, int>(
+      selector: (_, provider) => _travelId == null ? 0 : provider.getUnreadCountForTravel(_travelId!),
+      builder: (context, unreadMessagesForThisTrip, child) {
+        return Container(
       alignment: Alignment.center,
       width: size.width * 0.15,
       margin: EdgeInsets.only(right: size.width * 0.01),
@@ -951,6 +969,48 @@ Container(
           if (currentStep == 4) _buildCancelButton(),
         ],
       ),
+        );
+      },
+    );
+  }
+}
+
+// Widget otimizado para indicadores de progresso
+class _StepIndicators extends StatelessWidget {
+  final int currentStep;
+  final Animation<double> opacityAnimation;
+  final Size size;
+
+  const _StepIndicators({
+    required this.currentStep,
+    required this.opacityAnimation,
+    required this.size,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: List.generate(5, (index) {
+        final Color baseColor = index < currentStep ? Colors.blue : Colors.grey[300]!;
+        Widget indicator = Container(
+          height: size.height * 0.0065,
+          width: size.width * 0.16,
+          decoration: BoxDecoration(
+            color: baseColor,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        );
+
+        if (index == currentStep - 1) {
+          indicator = FadeTransition(
+            opacity: opacityAnimation,
+            child: indicator,
+          );
+        }
+
+        return indicator;
+      }),
     );
   }
 }

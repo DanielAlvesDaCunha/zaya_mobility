@@ -543,8 +543,8 @@ Widget build(BuildContext context) {
                 ),
                 // Botão de menu hambúrguer sobre o mapa
                 Positioned(
-                  top: screenHeight * 0.05, // Ajuste a posição vertical conforme necessário
-                  left: screenWidth * 0.05, // Ajuste a posição horizontal conforme necessário
+                  top: screenHeight * 0.1, // Ajuste a posição vertical conforme necessário
+                  left: screenWidth * 0.07, // Ajuste a posição horizontal conforme necessário
                   child: HamburgerWithBadge(
                     unreadCount: unreadCount,
                     onTap: () => _scaffoldKey.currentState!.openDrawer(),

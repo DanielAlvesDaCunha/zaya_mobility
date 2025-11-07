@@ -104,7 +104,7 @@ void _scrollToBottom() {
         : screenHeight * 0.75;
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 200), // Reduzido de 250ms para 200ms
       curve: Curves.easeOut,
       height: targetHeight,
       decoration: const BoxDecoration(
@@ -136,6 +136,8 @@ void _scrollToBottom() {
                 vertical: targetHeight * 0.01,
               ),
               itemCount: messages.length,
+              addAutomaticKeepAlives: false, // Otimização: não manter mensagens fora da tela
+              addRepaintBoundaries: true,
               itemBuilder: (_, i) {
                 final msg = messages[i];
                 return Align(

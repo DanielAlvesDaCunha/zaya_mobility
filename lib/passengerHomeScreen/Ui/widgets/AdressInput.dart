@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -35,6 +36,7 @@ class _AddressInputState extends State<AddressInput> {
   List<Map<String, String>> _suggestedPlaces = [];
   String? _sessionToken;
   final FocusNode _focusNode = FocusNode();
+  Timer? _debounceTimer; // Timer para debounce
 
   @override
   void initState() {
@@ -56,6 +58,7 @@ class _AddressInputState extends State<AddressInput> {
 
   @override
   void dispose() {
+    _debounceTimer?.cancel(); // Cancela o timer se existir
     _removeOverlay(); // remove caso ainda exista
     _focusNode.dispose();
     super.dispose();
@@ -136,6 +139,14 @@ offset: const Offset(0, -1), // sobrepõe 1 px do contorno
     _overlayEntry = _createOverlay();
     // Insere na árvore de Overlay
     Overlay.of(context)?.insert(_overlayEntry!);
+  }
+
+  // Método com debounce para evitar múltiplas chamadas durante digitação
+  void _onTextChanged(String query) {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
+      _getStreetSuggestions(query);
+    });
   }
 
   Future<void> _getStreetSuggestions(String query) async {
@@ -230,7 +241,7 @@ offset: const Offset(0, -1), // sobrepõe 1 px do contorno
         child: TextField(
           focusNode: _focusNode,
           controller: widget.controller,
-          onChanged: _getStreetSuggestions,
+          onChanged: _onTextChanged, // Usa método com debounce
           onTap: () {
             widget.controller.selection = TextSelection(
               baseOffset: 0,
