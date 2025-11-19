@@ -36,16 +36,21 @@ class LoginService {
         await TokenService.saveTokens(accessToken, refreshToken);
         debugPrint('💾 Tokens salvos com sucesso.');
 
-        // 2) ✅ CORREÇÃO APLICADA AQUI ✅
+        // 2) ✅ CORREÇÃO MELHORADA ✅
         // Busca as informações completas do usuário na API e as salva localmente.
         // Isso garante que o nome, e-mail, etc., estarão disponíveis em todo o app.
+        debugPrint('[LoginService] Buscando informações do usuário...');
         final userInfo = await AccountService.getUserInfo();
-        if (userInfo == null) {
-          debugPrint('[LoginService] AVISO: Falha ao buscar informações do usuário após o login.');
-          // Mesmo com a falha, o login em si foi um sucesso, então não retornamos erro.
-          // A próxima tela que precisar dos dados tentará buscá-los novamente.
+        if (userInfo == null || userInfo['name'] == null) {
+          debugPrint('[LoginService] ERRO: Falha ao buscar informações do usuário após o login.');
+          debugPrint('[LoginService] Limpando tokens e abortando login...');
+          await TokenService.clearTokens();
+          return {
+            'success': false,
+            'message': 'Erro ao carregar informações do usuário. Por favor, tente novamente.'
+          };
         } else {
-          debugPrint('[LoginService] Informações do usuário (nome, etc.) salvas com sucesso após o login.');
+          debugPrint('[LoginService] ✅ Informações do usuário (nome: ${userInfo['name']}) salvas com sucesso após o login.');
         }
 
         return {'success': true, 'data': data};

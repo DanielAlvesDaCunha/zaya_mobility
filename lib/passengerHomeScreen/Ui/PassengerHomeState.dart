@@ -54,6 +54,7 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   StreamSubscription<Position>? _positionStreamSubscription;
   final String driverName = 'Default Driver';
   bool _locationGranted = false;
+  bool _isRequesting = false; // Flag para prevenir múltiplos cliques no FAB
   
   // Constante para o zoom padrão do mapa
   static const double _defaultZoom = 15.0;
@@ -473,7 +474,6 @@ class PassengerHomeScreenState extends State<PassengerHomeScreen> {
   @override
 Widget build(BuildContext context) {
   final bool isCarSelected = _selectedCar.isNotEmpty;
-  bool _isRequesting = false; // nova flag de controle
   final unreadCount =
       context.watch<PassengerUnreadMessagesProvider>().totalUnreadMessages;
   final screenWidth = MediaQuery.of(context).size.width;
@@ -648,9 +648,9 @@ Widget build(BuildContext context) {
                     maxDistance: 5000,
                     vehicleCategory: _selectedCar,
                   );
-                  
 
-                  Navigator.push(
+
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => RideRequestPage(
@@ -663,9 +663,11 @@ Widget build(BuildContext context) {
                     ),
                   );
                 } finally {
-                  setState(() {
-                    _isRequesting = false; // libera clique ao finalizar
-                  });
+                  if (mounted) {
+                    setState(() {
+                      _isRequesting = false; // libera clique ao finalizar
+                    });
+                  }
                 }
               }
             : null,

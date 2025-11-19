@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:syt/drawer/data/service/account_service.dart';
 import 'package:syt/requestRidePage/Ui/popUp/PopUpSaldo.dart';
 import 'package:syt/tripPage/Ui/tripPage/tripPageRoutes/routes_trip_page.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -266,9 +267,23 @@ class _RideRequestPageState extends State<RideRequestPage>
     _logic.destinationPosition = rideProv.destinationPosition;
 
     // <-- MUDANÇA 1: Obter o NOME do passageiro a partir do TokenService
-    final String? passengerName = await TokenService.getUserName();
+    String? passengerName = await TokenService.getUserName();
 
-    // <-- MUDANÇA 2: Verificar se o NOME foi obtido com sucesso
+    // <-- MUDANÇA 2: Se o nome não estiver em cache, tenta buscar do servidor
+    if (passengerName == null) {
+      debugPrint("[RideRequestPage] Nome do passageiro não encontrado em cache. Tentando buscar do servidor...");
+      try {
+        final userInfo = await AccountService.getUserInfo();
+        if (userInfo != null && userInfo['name'] != null) {
+          passengerName = userInfo['name'];
+          debugPrint("[RideRequestPage] Nome do passageiro obtido do servidor: $passengerName");
+        }
+      } catch (e) {
+        debugPrint("[RideRequestPage] Erro ao buscar informações do usuário: $e");
+      }
+    }
+
+    // <-- MUDANÇA 3: Verificar se o NOME foi obtido com sucesso
     if (passengerName == null) {
       debugPrint("ERRO CRÍTICO: Não foi possível obter o NOME do passageiro para solicitar a corrida.");
       if (mounted) {

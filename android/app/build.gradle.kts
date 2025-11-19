@@ -55,7 +55,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            
+
             // Parte 3: Linha para usar a chave de release (SINTAXE KOTLIN)
             signingConfig = signingConfigs.getByName("release")
         }
