@@ -41,5 +41,25 @@ class HistoryService {
       return null;
     }
   }
+
+  /// Retorna o documento (nota fiscal) de uma viagem específica.
+  static Future<Map<String, dynamic>?> getTravelDocument(int travelId) async {
+    try {
+      final url = '${UrlGlobal.baseUrl}/travels/get_travel_document/$travelId/';
+      final response = await _dio.get(url);
+
+      debugPrint(
+          '[HistoryService] getTravelDocument - StatusCode: ${response.statusCode} | Data: ${response.data}');
+
+      if (response.statusCode == 200) {
+        return response.data as Map<String, dynamic>;
+      } else {
+        return null;
+      }
+    } on DioException catch (e) {
+      debugPrint('Erro ao obter documento da viagem: ${e.response?.data ?? e.message}');
+      return null;
+    }
+  }
 }
 

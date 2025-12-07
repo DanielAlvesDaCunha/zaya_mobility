@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:syt/feature/chat/Ui/chat.dart';
 import 'package:syt/feature/chat/data/provider/trip_chat_provider.dart';
 import 'package:syt/historyTrips/Ui/widgets/travel_card.dart';
+import 'package:syt/historyTrips/data/service/history_service.dart';
 
 class TravelHelpScreen extends StatelessWidget {
   final Map<String, dynamic> travel;
@@ -97,6 +98,79 @@ class TravelHelpScreen extends StatelessWidget {
       );
     }
 
+    Future<void> fetchTravelDocument() async {
+      if (travelId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('ID da viagem não encontrado.')),
+        );
+        return;
+      }
+
+      // Mostra loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      try {
+        final document = await HistoryService.getTravelDocument(travelId);
+
+        // Fecha o loading
+        if (context.mounted) {
+          Navigator.of(context).pop();
+        }
+
+        if (document != null) {
+          // Sucesso - exibe os dados do documento
+          if (context.mounted) {
+            showDialog(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Documento da Viagem'),
+                content: SingleChildScrollView(
+                  child: Text(document.toString()),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Fechar'),
+                  ),
+                ],
+              ),
+            );
+          }
+        } else {
+          // Erro ao buscar documento
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Erro ao buscar documento da viagem.'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        }
+      } catch (e) {
+        // Fecha o loading
+        if (context.mounted) {
+          Navigator.of(context).pop();
+        }
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Erro: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+
     // ❌ REMOVIDO: A criação de um novo ChatProvider foi retirada daqui.
     return Scaffold(
       appBar: AppBar(
@@ -183,6 +257,31 @@ class TravelHelpScreen extends StatelessWidget {
                 onPressed: openChat,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF6C63FF),
+                  padding: const EdgeInsets.symmetric(vertical: 14.0),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.0),
+                  ),
+                  elevation: 3,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12.0),
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.receipt_long,
+                    color: Colors.white),
+                label: const Text(
+                  'NOTA FISCAL',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: Colors.white),
+                ),
+                onPressed: fetchTravelDocument,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0a488c),
                   padding: const EdgeInsets.symmetric(vertical: 14.0),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.0),
