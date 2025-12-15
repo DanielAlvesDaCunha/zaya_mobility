@@ -46,7 +46,7 @@ class PayForTravelProvider with ChangeNotifier {
       case CheckoutStatus.initial:
       default:
         // O estado inicial pode ter um texto genérico
-        return 'Confirmar Corrida';
+        return 'Confirmar Ceorrida';
     }
   }
 

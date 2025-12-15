@@ -69,6 +69,7 @@ class _RideRequestPageState extends State<RideRequestPage>
   late final PassengerRequestManager _prm;
   bool _rideSearchActive = false;
   int _sheetSessionId = 0; // <-- ADICIONE ESTA LINHA
+  PayForTravelProvider? _payForTravelProvider; // Salvar referência ao provider
 
   @override
   void initState() {
@@ -96,7 +97,8 @@ class _RideRequestPageState extends State<RideRequestPage>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        Provider.of<PayForTravelProvider>(context, listen: false).resetState();
+        _payForTravelProvider = Provider.of<PayForTravelProvider>(context, listen: false);
+        _payForTravelProvider?.resetState();
         _initializeRideDataAndMap();
       }
     });
@@ -108,7 +110,7 @@ class _RideRequestPageState extends State<RideRequestPage>
     _blinkController.dispose();
     _originController.dispose();
     _destinationController.dispose();
-    Provider.of<PayForTravelProvider>(context, listen: false).resetState();
+    _payForTravelProvider?.resetState(); // Usar a referência salva ao invés de Provider.of
     _driverTrackingTimer?.cancel();
     _locationUpdateTimer?.cancel();
     waitingTimer?.cancel();
@@ -346,7 +348,7 @@ void _navigateToTripPage(Map<String, dynamic> response) {
   }
 
   final photoUrl = driverData['driver_photo'];
-  Provider.of<PayForTravelProvider>(context, listen: false).resetState();
+  _payForTravelProvider?.resetState();
 
   final driverLocation = LatLng(driverData['latitude'], driverData['longitude']);
   final passengerLocation = LatLng(passengerData['initial_latitude'], passengerData['initial_longitude']);
@@ -403,7 +405,7 @@ void _navigateToTripPage(Map<String, dynamic> response) {
     await notifications.NotificationService.cancelSearchingDriverNotification();
 
     if (mounted) {
-      Provider.of<PayForTravelProvider>(context, listen: false).resetState();
+      _payForTravelProvider?.resetState();
     }
     setState(() {
       isRequestingRide = false;
