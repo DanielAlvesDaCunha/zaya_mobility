@@ -452,7 +452,7 @@ void _navigateToTripPage(Map<String, dynamic> response) {
           ),
           Positioned(
             bottom: size.height * 0.107,
-            right: size.width * 0.03,
+            right: size.width * 0.025,
             child: SizedBox(
               width: size.width * 0.1,
               height: size.width * 0.095,
