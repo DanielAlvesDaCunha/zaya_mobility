@@ -666,6 +666,10 @@ Widget build(BuildContext context) {
                   if (mounted) {
                     setState(() {
                       _isRequesting = false; // libera clique ao finalizar
+                      _markers.clear(); // limpa marcadores após retornar da corrida
+                      _selectedDestination = null; // reseta destino selecionado
+                      _addressController.clear(); // limpa campo de endereço
+                      _selectedCar = ''; // reseta carro selecionado
                     });
                   }
                 }
