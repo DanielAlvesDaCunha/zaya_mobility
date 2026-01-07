@@ -257,6 +257,16 @@ class _RideRequestPageState extends State<RideRequestPage>
       await provider.updateMarkersAndCircles();
     }
     _checkAndUpdateLocationsReady();
+
+    // Recalcula o preço quando o destino ou origem for alterado
+    if (mounted && provider.originPosition != null && provider.destinationPosition != null) {
+      final payProvider = Provider.of<PayForTravelProvider>(context, listen: false);
+      await payProvider.checkPriceAndBalance(
+        origin: provider.originPosition!,
+        destination: provider.destinationPosition!,
+        vehicleCategory: widget.selectedCar,
+      );
+    }
   }
 
   bool _isBottomSheetOpen = false;
