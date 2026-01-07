@@ -463,9 +463,8 @@ void _navigateToTripPage(Map<String, dynamic> response) {
                   await currentProvider.initializeRealTimeLocation();
                   if (currentProvider.originPosition != null) {
                     if (mounted) _originController.text = await _logic.getAddressFromLatLng(currentProvider.originPosition!.latitude, currentProvider.originPosition!.longitude);
+                    // Move a câmera para a localização atual mantendo o zoom
                     currentProvider.mapController?.animateCamera(CameraUpdate.newLatLngZoom(currentProvider.originPosition!, 15));
-                    if (currentProvider.destinationPosition != null) await currentProvider.restoreMapState();
-                    else await currentProvider.updateMarkersAndCircles();
                   }
                   _checkAndUpdateLocationsReady();
                 },
